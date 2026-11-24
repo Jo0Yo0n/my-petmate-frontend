@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { apiRequest } from '../api/client';
 import type { components } from '../api/openapi';
+import { writeRefreshToken } from './tokenStore';
 
 type Guardian = components['schemas']['Guardian'];
 type LoginRequest = components['schemas']['LoginRequest'];
@@ -85,6 +86,8 @@ function isSession(value: unknown): value is Session {
 }
 
 const fallback = '로그인하지 못했어요. 잠시 후 다시 시도해 주세요.';
+const storeFailure =
+  '로그인 정보를 기기에 저장하지 못했어요. 다시 로그인해 주세요.';
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -98,6 +101,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (signal.aborted) return;
     if (result.kind === 'success' && isSession(result.data)) {
       const { accessToken, refreshToken, guardian } = result.data;
+      try {
+        await writeRefreshToken(refreshToken);
+      } catch {
+        return storeFailure;
+      }
+      if (signal.aborted) return;
       setSession({ accessToken, refreshToken, guardian });
       return;
     }
