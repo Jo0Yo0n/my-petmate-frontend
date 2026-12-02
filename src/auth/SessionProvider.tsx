@@ -2,12 +2,18 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { apiRequest } from '../api/client';
+import { apiRequest, type ApiResult } from '../api/client';
 import type { components } from '../api/openapi';
-import { writeRefreshToken } from './tokenStore';
+import {
+  deleteRefreshToken,
+  readRefreshToken,
+  writeRefreshToken,
+} from './tokenStore';
 
 type Guardian = components['schemas']['Guardian'];
 type LoginRequest = components['schemas']['LoginRequest'];
@@ -16,8 +22,26 @@ type Session = Pick<
   'accessToken' | 'refreshToken' | 'guardian'
 >;
 
+type Tokens = Pick<
+  components['schemas']['TokenResponse'],
+  'accessToken' | 'refreshToken'
+>;
+
+type RestoreStep =
+  | { step: 'read' }
+  | { step: 'refresh'; staleRefreshToken: string }
+  | { step: 'save'; tokens: Tokens }
+  | { step: 'me'; tokens: Tokens };
+
+// 'done'은 복원이 끝났다는 뜻이다. 인증 여부는 session 유무로 판단한다.
+type RestoreState =
+  | { status: 'restoring' }
+  | { status: 'retryNeeded'; resumeAt: RestoreStep }
+  | { status: 'done'; message?: string };
+
 type Auth = {
   guardian: Guardian | null;
+  restoreStatus: RestoreState['status'];
   loadGuardian: (signal: AbortSignal) => Promise<boolean | string>;
   logout: () => Promise<boolean>;
   login: (
@@ -74,23 +98,161 @@ function isGuardian(g: unknown): g is Guardian {
   );
 }
 
-function isSession(value: unknown): value is Session {
+function isTokens(value: unknown): value is Tokens {
   return (
     isRecord(value) &&
     typeof value.accessToken === 'string' &&
     !!value.accessToken.trim() &&
     typeof value.refreshToken === 'string' &&
-    !!value.refreshToken.trim() &&
-    isGuardian(value.guardian)
+    !!value.refreshToken.trim()
   );
+}
+
+function isSession(value: unknown): value is Session {
+  return isRecord(value) && isGuardian(value.guardian) && isTokens(value);
 }
 
 const fallback = '로그인하지 못했어요. 잠시 후 다시 시도해 주세요.';
 const storeFailure =
   '로그인 정보를 기기에 저장하지 못했어요. 다시 로그인해 주세요.';
 
+const sessionEnded = '세션이 종료됐어요. 다시 로그인해 주세요.';
+
+// 이 목록에 있는 코드만 "복원 불가"로 확정한다.
+const accountRejections: [string, string][] = [
+  ['ACCOUNT_RESTRICTED', '이용이 제한된 계정이에요.'],
+  ['ACCOUNT_WITHDRAWN', '탈퇴한 계정이에요.'],
+];
+const refreshRejections = new Map([
+  ['AUTH_REFRESH_INVALID', sessionEnded],
+  ...accountRejections,
+]);
+const meRejections = new Map([
+  ['AUTH_TOKEN_INVALID', sessionEnded],
+  ...accountRejections,
+]);
+
+function problemCode(result: ApiResult): string | undefined {
+  return result.kind === 'http-error' && result.error.kind === 'problem'
+    ? result.error.code
+    : undefined;
+}
+
+async function discardRefreshToken() {
+  try {
+    await deleteRefreshToken();
+  } catch {
+    // 삭제에 실패해도 복원은 끝낸다. 삭제 재시도는 5-5에서 연결한다.
+  }
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
+  const [restoreState, setRestoreState] = useState<RestoreState>({
+    status: 'restoring',
+  });
+  const restoring = useRef<Promise<void> | null>(null);
+
+  // read -> refresh -> save -> me 순서로 복원한다. 각 단계에서 실패하면 retryNeeded 상태로 바뀌고, resumeAt에 재시도를 시작할 단계를 기록한다.
+  const restore = useCallback(async (start: RestoreStep) => {
+    let current: RestoreStep = start;
+    setRestoreState({ status: 'restoring' });
+
+    let hasRefreshedOnExpiry = false;
+    while (true) {
+      switch (current.step) {
+        case 'read': {
+          let storedToken: string | null;
+          try {
+            storedToken = await readRefreshToken();
+          } catch {
+            setRestoreState({ status: 'retryNeeded', resumeAt: current });
+            return;
+          }
+          if (!storedToken) {
+            setRestoreState({ status: 'done' });
+            return;
+          }
+          current = { step: 'refresh', staleRefreshToken: storedToken };
+          break;
+        }
+        case 'refresh': {
+          const result = await apiRequest('/api/auth/refresh', {
+            method: 'POST',
+            json: { refreshToken: current.staleRefreshToken },
+          });
+          if (result.kind === 'success' && isTokens(result.data)) {
+            current = { step: 'save', tokens: result.data };
+            break;
+          }
+          const message = refreshRejections.get(problemCode(result) ?? '');
+          if (message) {
+            await discardRefreshToken();
+            setRestoreState({ status: 'done', message });
+            return;
+          }
+          setRestoreState({ status: 'retryNeeded', resumeAt: current });
+          return;
+        }
+        case 'save': {
+          try {
+            await writeRefreshToken(current.tokens.refreshToken);
+          } catch {
+            setRestoreState({ status: 'retryNeeded', resumeAt: current });
+            return;
+          }
+          current = { step: 'me', tokens: current.tokens };
+          break;
+        }
+        case 'me': {
+          const { accessToken, refreshToken } = current.tokens;
+          const result = await apiRequest('/api/guardians/me', {
+            headers: { Authorization: `Bearer ${accessToken}` },
+          });
+          if (result.kind === 'success' && isGuardian(result.data)) {
+            setSession({ accessToken, refreshToken, guardian: result.data });
+            setRestoreState({ status: 'done' });
+            return;
+          }
+          const code = problemCode(result);
+          const message = meRejections.get(code ?? '');
+          if (message) {
+            await discardRefreshToken();
+            setRestoreState({ status: 'done', message });
+            return;
+          }
+          let resumeAt: RestoreStep = current;
+          if (code === 'AUTH_TOKEN_EXPIRED') {
+            resumeAt = { step: 'refresh', staleRefreshToken: refreshToken };
+
+            if (!hasRefreshedOnExpiry) {
+              hasRefreshedOnExpiry = true;
+              current = resumeAt;
+              break;
+            }
+          }
+          setRestoreState({ status: 'retryNeeded', resumeAt });
+          return;
+        }
+      }
+    }
+  }, []);
+
+  const restoreOnce = useCallback(
+    (start: RestoreStep) => {
+      if (restoring.current === null) {
+        restoring.current = restore(start).finally(() => {
+          restoring.current = null;
+        });
+      }
+      return restoring.current;
+    },
+    [restore],
+  );
+
+  useEffect(() => {
+    void restoreOnce({ step: 'read' });
+  }, [restoreOnce]);
 
   async function login(credentials: LoginRequest, signal: AbortSignal) {
     const result = await apiRequest('/api/auth/login', {
@@ -106,7 +268,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       } catch {
         return storeFailure;
       }
-      if (signal.aborted) return;
+
+      if (signal.aborted) {
+        await discardRefreshToken();
+        return;
+      }
       setSession({ accessToken, refreshToken, guardian });
       return;
     }
@@ -193,6 +359,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     <SessionContext.Provider
       value={{
         guardian: session?.guardian ?? null,
+        restoreStatus: restoreState.status,
         login,
         loadGuardian,
         logout,

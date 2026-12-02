@@ -1,13 +1,13 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
+import * as ImagePicker from 'expo-image-picker';
 import { Redirect, router } from 'expo-router';
-import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import * as SecureStore from 'expo-secure-store';
 import { ActionSheetIOS, Alert, Image, Modal, TextInput } from 'react-native';
-import SignupScreen from '../../src/app/signup';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import LoginScreen from '../../src/app/login';
 import ProfileScreen from '../../src/app/profile';
+import SignupScreen from '../../src/app/signup';
 import { SessionProvider } from '../../src/auth/SessionProvider';
-import * as ImagePicker from 'expo-image-picker';
-import * as SecureStore from 'expo-secure-store';
 import { Spinner, SpinnerProvider } from '../../src/components/Spinner';
 
 jest.mock('expo-router', () => ({
@@ -27,7 +27,7 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'when-unlocked-this-device-only',
   setItemAsync: jest.fn(),
-  getItemAsync: jest.fn(),
+  getItemAsync: jest.fn(() => new Promise(() => {})),
   deleteItemAsync: jest.fn(),
 }));
 
@@ -652,7 +652,7 @@ test('refresh token 저장에 실패하면 보호 화면에 진입하지 않고 
   expect(screen.root.findByType(Redirect).props.href).toBe('/login');
 });
 
-test('refresh token 저장 중 로그인 화면을 떠나면 세션을 반영하지 않는다', async () => {
+test('refresh token 저장 중 로그인 화면을 떠나면 저장이 끝난 뒤 삭제하고 세션을 반영하지 않는다', async () => {
   mockLoginFetch().mockResolvedValueOnce(
     new Response(JSON.stringify(loginResponse)),
   );
@@ -663,7 +663,9 @@ test('refresh token 저장 중 로그인 화면을 떠나면 세션을 반영하
   expect(SecureStore.setItemAsync).toHaveBeenCalledTimes(1);
 
   mountProfile();
+  expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
   await act(async () => save.finish());
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
   expect(screen.root.findByType(Redirect).props.href).toBe('/login');
   expect(alert).not.toHaveBeenCalled();
 });
