@@ -573,6 +573,47 @@ test.each([true, false])(
   },
 );
 
+test('로그아웃 응답이 10초 안에 오지 않으면 기기 세션을 정리하고 안내한다', async () => {
+  jest.useFakeTimers();
+  const fetchMock = mockLoginFetch().mockResolvedValueOnce(
+    new Response(JSON.stringify(loginResponse)),
+  );
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  loginForm();
+  await act(async () => press('로그인'));
+  fetchMock.mockResolvedValueOnce(
+    new Response(JSON.stringify(loginResponse.guardian)),
+  );
+  await act(async () => {
+    screen.update(
+      <SessionProvider>
+        <SpinnerProvider>
+          <ProfileScreen />
+        </SpinnerProvider>
+      </SessionProvider>,
+    );
+  });
+  fetchMock.mockReturnValueOnce(new Promise<Response>(() => {}));
+  press('로그아웃');
+  const confirm = alert.mock.calls[0][2]?.find(
+    ({ style }) => style === 'destructive',
+  );
+  act(() => {
+    void confirm?.onPress?.();
+  });
+  expect(fetchMock.mock.calls[2][0]).toBe(
+    'http://localhost:8080/api/auth/logout',
+  );
+  await act(async () => jest.advanceTimersByTime(9_999));
+  expect(alert).toHaveBeenCalledTimes(1);
+  await act(async () => jest.advanceTimersByTime(1));
+  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+  expect(alert).toHaveBeenLastCalledWith(
+    '기기에서 로그아웃했어요',
+    '서버의 세션 폐기를 확인하지 못했어요.',
+  );
+});
+
 test('로그인 화면을 떠난 뒤 받은 성공 응답으로 세션을 만들지 않는다', async () => {
   const fetchMock = mockLoginFetch();
   let resolve!: (response: Response) => void;

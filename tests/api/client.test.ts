@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  jest,
+  test,
+} from '@jest/globals';
 import { apiRequest } from '../../src/api/client';
 
 const originalBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
@@ -162,5 +169,100 @@ test('HTTP 상태와 본문 상태의 계약 불일치를 통신 실패와 구�
   expect(await apiRequest('/api/example')).toEqual({
     kind: 'http-error',
     error: { kind: 'status-mismatch', status: 401, requestId },
+  });
+});
+
+describe('요청 제한 시간', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  function hangFetch() {
+    fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+  }
+  function sentSignal() {
+    return fetchMock.mock.calls[0][1]?.signal as AbortSignal;
+  }
+
+  test('응답이 10초 안에 오지 않으면 요청을 끊고 통신 실패로 반환한다', async () => {
+    hangFetch();
+    const result = apiRequest('/api/example');
+    jest.advanceTimersByTime(9_999);
+    expect(sentSignal().aborted).toBe(false);
+    jest.advanceTimersByTime(1);
+    expect(await result).toEqual({ kind: 'network-error' });
+    expect(sentSignal().aborted).toBe(true);
+  });
+
+  test('timeoutMs를 주면 그 시간에 요청을 끊는다', async () => {
+    hangFetch();
+    const result = apiRequest('/api/example', { timeoutMs: 3_000 });
+    jest.advanceTimersByTime(2_999);
+    expect(sentSignal().aborted).toBe(false);
+    jest.advanceTimersByTime(1);
+    expect(await result).toEqual({ kind: 'network-error' });
+    expect(sentSignal().aborted).toBe(true);
+  });
+
+  test('호출자가 요청 중에 취소하면 요청을 끊고 통신 실패로 반환한다', async () => {
+    hangFetch();
+    const caller = new AbortController();
+    const result = apiRequest('/api/example', { signal: caller.signal });
+    expect(sentSignal()).not.toBe(caller.signal);
+    caller.abort();
+    expect(await result).toEqual({ kind: 'network-error' });
+    expect(sentSignal().aborted).toBe(true);
+  });
+
+  test('이미 취소된 signal을 주면 요청을 보내지 않는다', async () => {
+    const caller = new AbortController();
+    caller.abort();
+    expect(await apiRequest('/api/example', { signal: caller.signal })).toEqual(
+      { kind: 'network-error' },
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test('성공 응답의 본문 읽기가 멈춰도 제한 시간에 끊는다', async () => {
+    const response = new Response('{}');
+    jest.spyOn(response, 'text').mockReturnValue(new Promise<string>(() => {}));
+    fetchMock.mockResolvedValue(response);
+    const result = apiRequest('/api/example');
+    jest.advanceTimersByTime(10_000);
+    expect(await result).toEqual({ kind: 'network-error' });
+  });
+
+  test('오류 응답의 본문 읽기가 멈춰도 제한 시간에 끊는다', async () => {
+    const response = new Response('{}', {
+      status: 500,
+      headers: { 'Content-Type': 'application/problem+json' },
+    });
+    jest.spyOn(response, 'text').mockReturnValue(new Promise<string>(() => {}));
+    jest
+      .spyOn(response, 'json')
+      .mockReturnValue(new Promise<unknown>(() => {}));
+    fetchMock.mockResolvedValue(response);
+    const result = apiRequest('/api/example');
+    jest.advanceTimersByTime(10_000);
+    expect(await result).toEqual({ kind: 'network-error' });
+  });
+
+  test('정상으로 끝나면 타이머와 호출자 리스너를 남기지 않는다', async () => {
+    fetchMock.mockResolvedValue(new Response('{}'));
+    const caller = new AbortController();
+    const add = jest.spyOn(caller.signal, 'addEventListener');
+    const remove = jest.spyOn(caller.signal, 'removeEventListener');
+    expect(await apiRequest('/api/example', { signal: caller.signal })).toEqual(
+      { kind: 'success', data: {} },
+    );
+    expect(jest.getTimerCount()).toBe(0);
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledWith('abort', add.mock.calls[0][1]);
+    caller.abort();
+    expect(sentSignal().aborted).toBe(false);
   });
 });
