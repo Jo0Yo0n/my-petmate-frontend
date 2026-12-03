@@ -67,12 +67,7 @@ export default function ProfileScreen() {
           if (logoutPending.current) return;
           logoutPending.current = true;
           setIsLoggingOut(true);
-          if (!(await logout())) {
-            Alert.alert(
-              '기기에서 로그아웃했어요',
-              '서버의 세션 폐기를 확인하지 못했어요.',
-            );
-          }
+          await logout();
         },
       },
     ]);
