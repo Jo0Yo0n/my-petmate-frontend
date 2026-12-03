@@ -520,7 +520,7 @@ test('중복 제출 없이 로그인하고 내 정보 조회 실패 후 재시�
 });
 
 test.each([true, false])(
-  '로그아웃 서버 성공 여부가 %s일 때 세션을 정리하고 늦은 조회를 무시한다',
+  '로그아웃 서버 성공 여부가 %s여도 알림 없이 로그인 화면으로 가고 늦은 조회를 무시한다',
   async (serverSucceeded) => {
     const fetchMock = mockLoginFetch().mockResolvedValueOnce(
       new Response(JSON.stringify(loginResponse)),
@@ -560,12 +560,8 @@ test.each([true, false])(
       body: JSON.stringify({ refreshToken: 'fixture-refresh' }),
     });
     expect(screen.root.findByType(Redirect).props.href).toBe('/login');
-    if (!serverSucceeded) {
-      expect(alert).toHaveBeenCalledWith(
-        '기기에서 로그아웃했어요',
-        '서버의 세션 폐기를 확인하지 못했어요.',
-      );
-    }
+    // 확인 모달 한 번 외에는 알림이 없다.
+    expect(alert).toHaveBeenCalledTimes(1);
     await act(async () =>
       resolveProfile(new Response(JSON.stringify(loginResponse.guardian))),
     );
@@ -573,7 +569,7 @@ test.each([true, false])(
   },
 );
 
-test('로그아웃 응답이 10초 안에 오지 않으면 기기 세션을 정리하고 안내한다', async () => {
+test('로그아웃 응답이 10초 안에 오지 않으면 알림 없이 로그인 화면으로 간다', async () => {
   jest.useFakeTimers();
   const fetchMock = mockLoginFetch().mockResolvedValueOnce(
     new Response(JSON.stringify(loginResponse)),
@@ -605,13 +601,11 @@ test('로그아웃 응답이 10초 안에 오지 않으면 기기 세션을 정�
     'http://localhost:8080/api/auth/logout',
   );
   await act(async () => jest.advanceTimersByTime(9_999));
-  expect(alert).toHaveBeenCalledTimes(1);
+  expect(screen.root.findAllByType(Redirect)).toHaveLength(0);
   await act(async () => jest.advanceTimersByTime(1));
   expect(screen.root.findByType(Redirect).props.href).toBe('/login');
-  expect(alert).toHaveBeenLastCalledWith(
-    '기기에서 로그아웃했어요',
-    '서버의 세션 폐기를 확인하지 못했어요.',
-  );
+  // 확인 모달 한 번 외에는 알림이 없다.
+  expect(alert).toHaveBeenCalledTimes(1);
 });
 
 test('로그인 화면을 떠난 뒤 받은 성공 응답으로 세션을 만들지 않는다', async () => {
