@@ -134,6 +134,7 @@ Issue 번호는 브랜치명에 강제하지 않고 PR 제목과 본문에 명�
 ## Projects
 
 - 두 저장소의 작업은 공통 Project `My Petmate`에서 관리한다. 상태는 `Todo → In Progress → Done`을 사용한다.
+- 현재 단계를 끝내는 데 필요하지 않지만 나중에 하면 좋은 일은 `Backlog`에 둔다. 단계 완료에 필요해지면 `Todo`로 옮긴다.
 - 새 Issue를 만들면 `My Petmate` Project에 연결한다.
 - Issue를 기본 보드 항목으로 사용하고 관련 PR을 연결한다. Issue 없는 작은 수정은 PR을 보드 항목으로 사용할 수 있다.
 - 작업 착수 시 `In Progress`, 병합과 Issue 완료 조건 충족 후 `Done`으로 갱신한다. 검토 중에도 `In Progress`를 유지한다.
