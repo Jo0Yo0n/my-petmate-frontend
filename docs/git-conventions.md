@@ -111,7 +111,7 @@ Issue 번호는 브랜치명에 강제하지 않고 PR 제목과 본문에 명�
 
 ## Issue와 작업 범위
 
-- 기능·버그·여러 단계에 걸친 변경은 기존 관련 Issue를 먼저 확인한다. Issue에는 배경, 범위, 완료 조건, 검증 계획을 기록한다.
+- 기능·버그·여러 단계에 걸친 변경은 기존 관련 Issue를 먼저 확인한다. 새 Issue는 [Issue 템플릿](../.github/ISSUE_TEMPLATE/task.md)의 구조를 따른다. `변경 범위`에는 무엇을 바꾸는지 한 줄에 하나씩 적는다.
 - 단순 오탈자·링크 수정은 Issue 없이 PR로 설명할 수 있다. Issue가 없는 PR에는 사유를 적는다.
 - 두 저장소의 변경이 필요하면 저장소별 Issue를 상호 링크하고 선행 관계를 적는다. 계약 상세는 담당 문서를 링크한다.
 - AI는 원격 Issue 생성·수정을 사용자가 요청한 범위에서만 수행한다. 중복 Issue를 만들지 않는다.
@@ -133,7 +133,8 @@ Issue 번호는 브랜치명에 강제하지 않고 PR 제목과 본문에 명�
 
 ## Projects
 
-- 두 저장소의 작업은 공통 Project에서 관리한다. 상태는 `Todo → In Progress → Done`을 사용한다.
+- 두 저장소의 작업은 공통 Project `My Petmate`에서 관리한다. 상태는 `Todo → In Progress → Done`을 사용한다.
+- 새 Issue를 만들면 `My Petmate` Project에 연결한다.
 - Issue를 기본 보드 항목으로 사용하고 관련 PR을 연결한다. Issue 없는 작은 수정은 PR을 보드 항목으로 사용할 수 있다.
 - 작업 착수 시 `In Progress`, 병합과 Issue 완료 조건 충족 후 `Done`으로 갱신한다. 검토 중에도 `In Progress`를 유지한다.
 - 마일스톤·계약 준비 상태는 담당 문서를 링크하고 보드에 복사하지 않는다.
