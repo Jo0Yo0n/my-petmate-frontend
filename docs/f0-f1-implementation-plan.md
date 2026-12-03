@@ -90,14 +90,14 @@ F1에서 아직 없는 반려견 API를 호출하거나 미구현 상태를 ‘�
 
 - [x] 4-1. 로그인 validation을 계약에 연결한다. 가입용 비밀번호 복잡도 조건을 로그인에 재적용하거나 비밀번호를 trim하지 않는다.
 - [x] 4-2. 로그인 → 메모리의 토큰·Guardian 반영 → 내 정보 표시 흐름을 연결한다. 이 단위에서는 refresh token도 메모리에만 두므로 앱 프로세스가 재시작되면 다시 로그인해야 한다.
-  검증 근거: [로그인 및 내 정보 화면 테스트](../tests/screens/signup.test.tsx), [서버 연동 이슈](https://github.com/Jo0Yo0n/my-petmate-server/issues/24).
+  검증 근거: [로그인 화면 테스트](../tests/screens/login.test.tsx)와 [내 정보 화면 테스트](../tests/screens/me.test.tsx), [서버 연동 이슈](https://github.com/Jo0Yo0n/my-petmate-server/issues/24).
 - [x] 4-3. 인증 담당 코드가 세션을 소유하고 화면은 직접 토큰을 다루지 않게 한다. 인증 여부에 따라 보호 경로와 뒤로 가기를 제어한다.
 - [x] 4-4. 내 정보 진입에서 실제 `/me`를 조회하고 로딩·실패·재시도를 표시한다. 이 단위의 로그인 직후 화면은 내 정보로 연결한다.
 - [x] 4-5. 로그아웃 확인 → 현재 refresh token 폐기 시도 → 메모리·개인 데이터 정리 → 로그인 복귀를 구현한다. 서버 폐기를 확인하지 못해도 따로 안내하지 않는다.
 - [x] 4-6. 자격 증명 오류·통신 실패·중복 제출·비로그인 보호 경로·로그아웃 후 뒤로 가기를 테스트한다. 종료된 세션의 늦은 로그인·조회 응답이 화면을 복원하지 않는지도 확인한다.
 
 완료 기준: 실제 로그인·내 정보 조회·로그아웃을 한 실행에서 확인한다.
-검증 근거: [로그인·내 정보·로그아웃 화면 테스트](../tests/screens/signup.test.tsx), [iOS Simulator 실행](../README.md#실행-안내)과 [로컬 API 연결](frontend-guide.md#실제-iphone에서-로컬-api-연결).
+검증 근거: [로그인](../tests/screens/login.test.tsx)·[내 정보](../tests/screens/me.test.tsx)·[로그아웃](../tests/screens/logout.test.tsx) 화면 테스트, [iOS Simulator 실행](../README.md#실행-안내)과 [로컬 API 연결](frontend-guide.md#실제-iphone에서-로컬-api-연결).
 앱 프로세스를 재시작하면 다시 로그인해야 하며 자동 갱신은 6단계에서 다룬다.
 
 #### 5. 세션 복원 — SecureStore
