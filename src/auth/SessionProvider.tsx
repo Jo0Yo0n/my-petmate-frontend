@@ -161,19 +161,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   async function logout() {
     if (!session) return false;
     const { refreshToken } = session;
-    const request = new AbortController();
-    const timeout = setTimeout(() => request.abort(), 10_000);
     try {
       const result = await apiRequest('/api/auth/logout', {
         method: 'POST',
         json: { refreshToken },
-        signal: request.signal,
       });
-      return !request.signal.aborted && result.kind === 'empty';
+      return result.kind === 'empty';
     } catch {
       return false;
     } finally {
-      clearTimeout(timeout);
       setSession((current) =>
         current?.refreshToken === refreshToken ? null : current,
       );
