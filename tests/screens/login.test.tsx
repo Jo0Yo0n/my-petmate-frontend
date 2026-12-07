@@ -265,3 +265,27 @@ test('refresh token 저장 중 로그인 화면을 떠나면 저장이 끝난 �
   expect(screen.root.findByType(Redirect).props.href).toBe('/login');
   expect(alert).not.toHaveBeenCalled();
 });
+
+test('refresh token 저장 중 로그인 화면을 떠난 뒤 삭제에 실패하면 로그인을 완료한다', async () => {
+  const fetchMock = mockLoginFetch().mockResolvedValueOnce(
+    new Response(JSON.stringify(loginResponse)),
+  );
+  const save = deferredSave();
+  jest
+    .mocked(SecureStore.deleteItemAsync)
+    .mockRejectedValueOnce(new Error('keychain unavailable'));
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  loginForm();
+  await act(async () => press('로그인'));
+
+  mountProfile();
+  fetchMock.mockResolvedValueOnce(
+    new Response(JSON.stringify(loginResponse.guardian)),
+  );
+  await act(async () => save.finish());
+
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+  expect(screen.root.findAllByType(Redirect)).toHaveLength(0);
+  expect(text()).toContain('보리네');
+  expect(alert).not.toHaveBeenCalled();
+});

@@ -153,11 +153,12 @@ function problemCode(result: ApiResult): string | undefined {
     : undefined;
 }
 
-async function discardRefreshToken() {
+async function discardRefreshToken(): Promise<boolean> {
   try {
     await deleteRefreshToken();
+    return true;
   } catch {
-    // 삭제에 실패해도 복원은 끝낸다. 삭제 재시도는 5-5에서 연결한다.
+    return false;
   }
 }
 
@@ -202,6 +203,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           }
           const message = refreshRejections.get(problemCode(result) ?? '');
           if (message) {
+            // 삭제에 실패해도 복원은 끝낸다. 남은 토큰은 서버가 이미 거부한 값이라
+            // 다음 시작 때 다시 거부되고, 그때 다시 삭제한다.
             await discardRefreshToken();
             setRestoreState({ status: 'done', message });
             return;
@@ -232,6 +235,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           const code = problemCode(result);
           const message = meRejections.get(code ?? '');
           if (message) {
+            // 삭제에 실패해도 복원은 끝낸다. 남은 토큰은 서버가 이미 거부한 값이라
+            // 다음 시작 때 다시 거부되고, 그때 다시 삭제한다.
             await discardRefreshToken();
             setRestoreState({ status: 'done', message });
             return;
@@ -304,10 +309,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return storeFailure;
       }
 
-      if (signal.aborted) {
-        await discardRefreshToken();
-        return;
-      }
+      // 삭제에 실패하면 로그인을 완료해 기기에 남은 토큰과 메모리 세션을 맞춘다.
+      // 사용자가 모르는 저장 세션을 남기지 않기 위해서다.
+      if (signal.aborted && (await discardRefreshToken())) return;
       setSession({ accessToken, refreshToken, guardian });
       return;
     }
@@ -368,22 +372,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [accessToken],
   );
 
+  // 기기 로그아웃 완료 여부를 반환한다. 서버 폐기 결과는 반영하지 않는다.
   async function logout() {
-    if (!session) return false;
-    const { refreshToken } = session;
-    try {
-      const result = await apiRequest('/api/auth/logout', {
+    const refreshToken = session?.refreshToken;
+    if (refreshToken) {
+      // 결과를 쓰지 않으므로 기다리지 않는다.
+      apiRequest('/api/auth/logout', {
         method: 'POST',
         json: { refreshToken },
-      });
-      return result.kind === 'empty';
-    } catch {
-      return false;
-    } finally {
-      setSession((current) =>
-        current?.refreshToken === refreshToken ? null : current,
-      );
+      }).catch(() => {});
     }
+    // 삭제에 실패하면 토큰이 기기에 남아 재시작 때 복원되므로 세션을 유지한다.
+    if (!(await discardRefreshToken())) return false;
+    setSession((current) =>
+      current?.refreshToken === refreshToken ? null : current,
+    );
+    return true;
   }
 
   return (

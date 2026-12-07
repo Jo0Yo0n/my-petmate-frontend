@@ -57,19 +57,24 @@ export default function ProfileScreen() {
 
   if (!guardian) return <Redirect href="/login" />;
 
+  async function runLogout() {
+    if (logoutPending.current) return;
+    logoutPending.current = true;
+    setIsLoggingOut(true);
+    const loggedOut = await logout().catch(() => false);
+    logoutPending.current = false;
+    setIsLoggingOut(false);
+    if (loggedOut) return;
+    Alert.alert('로그아웃 실패', '로그아웃하지 못했어요. 다시 시도해 주세요.', [
+      { text: '취소', style: 'cancel' },
+      { text: '다시 시도', onPress: runLogout },
+    ]);
+  }
+
   function confirmLogout() {
     Alert.alert('로그아웃', '현재 기기에서 로그아웃할까요?', [
       { text: '취소', style: 'cancel' },
-      {
-        text: '로그아웃',
-        style: 'destructive',
-        onPress: async () => {
-          if (logoutPending.current) return;
-          logoutPending.current = true;
-          setIsLoggingOut(true);
-          await logout();
-        },
-      },
+      { text: '로그아웃', style: 'destructive', onPress: runLogout },
     ]);
   }
 
