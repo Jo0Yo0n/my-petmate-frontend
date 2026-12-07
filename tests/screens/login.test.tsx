@@ -1,6 +1,7 @@
 import { expect, jest, test } from '@jest/globals';
 import { Redirect } from 'expo-router';
 import { act } from 'react-test-renderer';
+import * as SecureStore from 'expo-secure-store';
 import { Alert, TextInput } from 'react-native';
 import LoginScreen from '../../src/app/login';
 import ProfileScreen from '../../src/app/profile';
@@ -29,6 +30,13 @@ jest.mock('expo-router', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: require('react-native').View,
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+jest.mock('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'when-unlocked-this-device-only',
+  setItemAsync: jest.fn(),
+  getItemAsync: jest.fn(() => new Promise(() => {})),
+  deleteItemAsync: jest.fn(),
 }));
 
 jest.mock('expo-image-picker', () => ({
@@ -167,4 +175,93 @@ test('로그인 필수 입력 오류에서는 제출을 시작하지 않는다',
   expect(text()).toContain('이메일을 입력해 주세요.');
   expect(text()).toContain('비밀번호를 입력해 주세요.');
   expect(screen.root.findAllByType(Spinner)).toHaveLength(0);
+});
+
+function mountProfile() {
+  act(() => {
+    screen.update(
+      <SessionProvider>
+        <SpinnerProvider>
+          <ProfileScreen />
+        </SpinnerProvider>
+      </SessionProvider>,
+    );
+  });
+}
+
+function deferredSave() {
+  let finish!: () => void;
+  jest.mocked(SecureStore.setItemAsync).mockReturnValueOnce(
+    new Promise<void>((done) => {
+      finish = done;
+    }),
+  );
+  return { finish: () => finish() };
+}
+
+test('로그인 성공 시 refresh token만 저장하고 저장이 끝난 뒤 보호 화면으로 이동한다', async () => {
+  mockLoginFetch().mockResolvedValueOnce(
+    new Response(JSON.stringify(loginResponse)),
+  );
+  const save = deferredSave();
+  loginForm();
+  await act(async () => press('로그인'));
+
+  expect(SecureStore.setItemAsync).toHaveBeenCalledTimes(1);
+  const [key, value, options] = jest.mocked(SecureStore.setItemAsync).mock
+    .calls[0];
+  expect(typeof key).toBe('string');
+  expect(value === loginResponse.refreshToken).toBe(true);
+  expect(options).toEqual({
+    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+  });
+  expect(screen.root.findAllByType(Redirect)).toHaveLength(0);
+  expect(screen.root.findByType(Spinner).props.label).toBe('로그인 중이에요');
+
+  await act(async () => save.finish());
+  expect(screen.root.findByType(Redirect).props.href).toBe('/profile');
+  expect(SecureStore.setItemAsync).toHaveBeenCalledTimes(1);
+});
+
+test('refresh token 저장에 실패하면 보호 화면에 진입하지 않고 재로그인을 안내한다', async () => {
+  mockLoginFetch().mockResolvedValueOnce(
+    new Response(JSON.stringify(loginResponse)),
+  );
+  jest
+    .mocked(SecureStore.setItemAsync)
+    .mockRejectedValueOnce(new Error('keychain unavailable'));
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  loginForm();
+  await act(async () => press('로그인'));
+
+  expect(alert).toHaveBeenCalledTimes(1);
+  const [title, message] = alert.mock.calls[0];
+  expect(title).toBe('로그인 실패');
+  expect(message).toContain('다시 로그인해 주세요.');
+  expect(JSON.stringify(alert.mock.calls)).not.toMatch(
+    /fixture-(access|refresh)|Pass123!|keychain unavailable/,
+  );
+  expect(screen.root.findAllByType(Redirect)).toHaveLength(0);
+  expect(screen.root.findAllByType(Spinner)).toHaveLength(0);
+
+  mountProfile();
+  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+});
+
+test('refresh token 저장 중 로그인 화면을 떠나면 저장이 끝난 뒤 삭제하고 세션을 반영하지 않는다', async () => {
+  mockLoginFetch().mockResolvedValueOnce(
+    new Response(JSON.stringify(loginResponse)),
+  );
+  const save = deferredSave();
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  loginForm();
+  await act(async () => press('로그인'));
+  expect(SecureStore.setItemAsync).toHaveBeenCalledTimes(1);
+
+  mountProfile();
+  expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+  await act(async () => save.finish());
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+  expect(alert).not.toHaveBeenCalled();
 });

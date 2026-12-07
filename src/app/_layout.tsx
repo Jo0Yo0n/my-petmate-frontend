@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { RestoreGate } from '../auth/RestoreGate';
 import { SessionProvider, useSession } from '../auth/SessionProvider';
 import { SpinnerProvider } from '../components/Spinner';
 
@@ -24,7 +25,9 @@ export default function RootLayout() {
     <SessionProvider>
       <SpinnerProvider>
         <StatusBar style="dark" />
-        <AppStack />
+        <RestoreGate>
+          <AppStack />
+        </RestoreGate>
       </SpinnerProvider>
     </SessionProvider>
   );
