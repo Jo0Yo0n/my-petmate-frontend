@@ -222,6 +222,49 @@ test('내 정보 조회 실패 후 다시 시도하면 refresh 없이 내 정보
   expect(text()).toContain('자식 화면 보리네');
 });
 
+test('저장 값 읽기 실패 후 다시 시도하면 저장 값을 다시 읽어 복원한다', async () => {
+  jest
+    .mocked(SecureStore.getItemAsync)
+    .mockRejectedValueOnce(new Error('keychain unavailable'));
+  const fetchMock = mockFetch(ok(tokens), ok(guardian));
+  await startApp();
+  expect(text()).toContain('기기에 저장된 로그인 정보를 확인하지 못했어요.');
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  await press('다시 시도');
+
+  expect(SecureStore.getItemAsync).toHaveBeenCalledTimes(2);
+  expect(requests(fetchMock)).toEqual([
+    '/api/auth/refresh',
+    '/api/guardians/me',
+  ]);
+  expect(SecureStore.setItemAsync).toHaveBeenCalledTimes(1);
+  expect(jest.mocked(SecureStore.setItemAsync).mock.calls[0][1]).toBe(
+    tokens.refreshToken,
+  );
+  expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+  expect(text()).toContain('자식 화면 보리네');
+});
+
+test('refresh 통신 실패 후 다시 시도하면 저장 값을 지우지 않고 refresh부터 다시 해 복원한다', async () => {
+  const fetchMock = mockFetch(offline, ok(tokens), ok(guardian));
+  await startApp();
+  expect(text()).toContain('서버와 통신하지 못했어요.');
+  expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+  expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+
+  await press('다시 시도');
+
+  expect(requests(fetchMock)).toEqual([
+    '/api/auth/refresh',
+    '/api/auth/refresh',
+    '/api/guardians/me',
+  ]);
+  expect(SecureStore.setItemAsync).toHaveBeenCalledTimes(1);
+  expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+  expect(text()).toContain('자식 화면 보리네');
+});
+
 test('다시 시도를 연타해도 요청은 한 번만 나간다', async () => {
   let answer!: (response: Response) => void;
   const fetchMock = mockFetch(
