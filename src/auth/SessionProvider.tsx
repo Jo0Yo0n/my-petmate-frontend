@@ -39,9 +39,24 @@ type RestoreState =
   | { status: 'retryNeeded'; resumeAt: RestoreStep }
   | { status: 'done'; message?: string };
 
+// 재시도 화면에 보여 줄 실패 원인
+export type RestoreFailure = 'storage' | 'server' | 'guardian';
+
+const failureOf: Record<RestoreStep['step'], RestoreFailure> = {
+  read: 'storage',
+  refresh: 'server',
+  save: 'storage',
+  me: 'guardian',
+};
+
 type Auth = {
   guardian: Guardian | null;
   restoreStatus: RestoreState['status'];
+  restoreFailure: RestoreFailure | undefined;
+  restoreMessage: string | undefined;
+  retryRestore: () => Promise<void>;
+  skipRestore: () => void;
+  clearRestoreMessage: () => void;
   loadGuardian: (signal: AbortSignal) => Promise<boolean | string>;
   logout: () => Promise<boolean>;
   login: (
@@ -254,6 +269,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void restoreOnce({ step: 'read' });
   }, [restoreOnce]);
 
+  const retryRestore = useCallback(() => {
+    if (restoring.current) return restoring.current;
+    if (restoreState.status !== 'retryNeeded') return Promise.resolve();
+    return restoreOnce(restoreState.resumeAt);
+  }, [restoreOnce, restoreState]);
+
+  const skipRestore = useCallback(() => {
+    setRestoreState((current) =>
+      current.status === 'retryNeeded' ? { status: 'done' } : current,
+    );
+  }, []);
+
+  const clearRestoreMessage = useCallback(() => {
+    setRestoreState((current) =>
+      current.status === 'done' && current.message
+        ? { status: 'done' }
+        : current,
+    );
+  }, []);
+
   async function login(credentials: LoginRequest, signal: AbortSignal) {
     const result = await apiRequest('/api/auth/login', {
       method: 'POST',
@@ -356,6 +391,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       value={{
         guardian: session?.guardian ?? null,
         restoreStatus: restoreState.status,
+        restoreFailure:
+          restoreState.status === 'retryNeeded'
+            ? failureOf[restoreState.resumeAt.step]
+            : undefined,
+        restoreMessage:
+          restoreState.status === 'done' ? restoreState.message : undefined,
+        retryRestore,
+        skipRestore,
+        clearRestoreMessage,
         login,
         loadGuardian,
         logout,
