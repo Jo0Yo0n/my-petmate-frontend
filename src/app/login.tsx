@@ -38,19 +38,19 @@ export default function LoginScreen() {
   const [errors, setErrors] = useState<{ email?: string; password?: string }>(
     {},
   );
-  const { guardian, login, restoreMessage, clearRestoreMessage } = useSession();
+  const { guardian, login, sessionNotice, clearSessionNotice } = useSession();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const pending = useRef<AbortController | null>(null);
-  const restoreNoticeShown = useRef(false);
+  const noticeShown = useRef(false);
 
   useEffect(() => () => pending.current?.abort(), []);
 
   useEffect(() => {
-    if (!restoreMessage || restoreNoticeShown.current) return;
-    restoreNoticeShown.current = true;
-    Alert.alert('로그인 필요', restoreMessage);
-    clearRestoreMessage();
-  }, [restoreMessage, clearRestoreMessage]);
+    if (!sessionNotice || noticeShown.current) return;
+    noticeShown.current = true;
+    Alert.alert('로그인 필요', sessionNotice);
+    clearSessionNotice();
+  }, [sessionNotice, clearSessionNotice]);
 
   if (guardian) return <Redirect href="/profile" />;
 

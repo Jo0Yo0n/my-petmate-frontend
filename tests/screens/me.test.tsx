@@ -1,7 +1,9 @@
 import { expect, jest, test } from '@jest/globals';
 import { Redirect } from 'expo-router';
 import { act } from 'react-test-renderer';
-import { TextInput } from 'react-native';
+import { Alert, TextInput } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import LoginScreen from '../../src/app/login';
 import ProfileScreen from '../../src/app/profile';
 import { SessionProvider } from '../../src/auth/SessionProvider';
 import { Spinner, SpinnerProvider } from '../../src/components/Spinner';
@@ -112,4 +114,61 @@ test('중복 제출 없이 로그인하고 내 정보 조회 실패 후 재시�
   act(() => screen.unmount());
   mount(<ProfileScreen />);
   expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+});
+
+test('내 정보 조회가 세션 거부를 받으면 화면을 떠난 뒤 로그인 화면에서 안내를 한 번 보여 준다', async () => {
+  const fetchMock = mockLoginFetch();
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  jest.mocked(SecureStore.setItemAsync).mockResolvedValue();
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(loginResponse)));
+  loginForm();
+  await act(async () => press('로그인'));
+
+  const requestId = 'req-01ARZ3NDEKTSV4RRFFQ69G5FAV';
+  fetchMock.mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({
+        type: 'urn:my-petmate:problem:auth-token-invalid',
+        title: 'fixture',
+        detail: 'fixture',
+        instance: '/api/guardians/me',
+        status: 401,
+        code: 'AUTH_TOKEN_INVALID',
+        requestId,
+      }),
+      {
+        status: 401,
+        headers: {
+          'Content-Type': 'application/problem+json',
+          'My-Petmate-Request-Id': requestId,
+        },
+      },
+    ),
+  );
+  await act(async () => {
+    screen.update(
+      <SessionProvider>
+        <SpinnerProvider>
+          <ProfileScreen />
+        </SpinnerProvider>
+      </SessionProvider>,
+    );
+  });
+  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+  expect(alert).not.toHaveBeenCalled();
+
+  await act(async () => {
+    screen.update(
+      <SessionProvider>
+        <SpinnerProvider>
+          <LoginScreen />
+        </SpinnerProvider>
+      </SessionProvider>,
+    );
+  });
+  expect(alert).toHaveBeenCalledTimes(1);
+  expect(alert).toHaveBeenCalledWith(
+    '로그인 필요',
+    '세션이 종료됐어요. 다시 로그인해 주세요.',
+  );
 });
