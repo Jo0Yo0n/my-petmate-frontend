@@ -43,10 +43,6 @@ export default function ProfileScreen() {
     loadGuardian(request.signal)
       .then((loaded) => {
         if (request.signal.aborted) return;
-        if (typeof loaded === 'string') {
-          Alert.alert('로그인 필요', loaded);
-          return;
-        }
         setStatus(loaded ? 'ready' : 'error');
       })
       .catch(() => {

@@ -5,10 +5,18 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { apiRequest, type ApiResult } from '../api/client';
+import { apiRequest } from '../api/client';
 import type { components } from '../api/openapi';
+import {
+  createAuthSession,
+  isTokens,
+  problemKey,
+  type Session,
+  type Tokens,
+} from './authSession';
 import {
   deleteRefreshToken,
   readRefreshToken,
@@ -17,15 +25,6 @@ import {
 
 type Guardian = components['schemas']['Guardian'];
 type LoginRequest = components['schemas']['LoginRequest'];
-type Session = Pick<
-  components['schemas']['AuthResponse'],
-  'accessToken' | 'refreshToken' | 'guardian'
->;
-
-type Tokens = Pick<
-  components['schemas']['TokenResponse'],
-  'accessToken' | 'refreshToken'
->;
 
 type RestoreStep =
   | { step: 'read' }
@@ -53,11 +52,12 @@ type Auth = {
   guardian: Guardian | null;
   restoreStatus: RestoreState['status'];
   restoreFailure: RestoreFailure | undefined;
-  restoreMessage: string | undefined;
+  // 복원 실패나 서버 거부로 세션이 끝난 이유. 로그인 화면이 한 번 보여 준다.
+  sessionNotice: string | undefined;
   retryRestore: () => Promise<void>;
   skipRestore: () => void;
-  clearRestoreMessage: () => void;
-  loadGuardian: (signal: AbortSignal) => Promise<boolean | string>;
+  clearSessionNotice: () => void;
+  loadGuardian: (signal: AbortSignal) => Promise<boolean>;
   logout: () => Promise<boolean>;
   login: (
     credentials: LoginRequest,
@@ -113,16 +113,6 @@ function isGuardian(g: unknown): g is Guardian {
   );
 }
 
-function isTokens(value: unknown): value is Tokens {
-  return (
-    isRecord(value) &&
-    typeof value.accessToken === 'string' &&
-    !!value.accessToken.trim() &&
-    typeof value.refreshToken === 'string' &&
-    !!value.refreshToken.trim()
-  );
-}
-
 function isSession(value: unknown): value is Session {
   return isRecord(value) && isGuardian(value.guardian) && isTokens(value);
 }
@@ -133,25 +123,24 @@ const storeFailure =
 
 const sessionEnded = '세션이 종료됐어요. 다시 로그인해 주세요.';
 
-// 이 목록에 있는 코드만 "복원 불가"로 확정한다.
+// 이 목록에 있는 status·code 조합만 "복원 불가"로 확정한다.
 const accountRejections: [string, string][] = [
-  ['ACCOUNT_RESTRICTED', '이용이 제한된 계정이에요.'],
-  ['ACCOUNT_WITHDRAWN', '탈퇴한 계정이에요.'],
+  ['403 ACCOUNT_RESTRICTED', '이용이 제한된 계정이에요.'],
+  ['403 ACCOUNT_WITHDRAWN', '탈퇴한 계정이에요.'],
 ];
 const refreshRejections = new Map([
-  ['AUTH_REFRESH_INVALID', sessionEnded],
+  ['401 AUTH_REFRESH_INVALID', sessionEnded],
   ...accountRejections,
 ]);
 const meRejections = new Map([
-  ['AUTH_TOKEN_INVALID', sessionEnded],
+  ['401 AUTH_TOKEN_INVALID', sessionEnded],
   ...accountRejections,
 ]);
-
-function problemCode(result: ApiResult): string | undefined {
-  return result.kind === 'http-error' && result.error.kind === 'problem'
-    ? result.error.code
-    : undefined;
-}
+// 보호 요청이 세션을 끝낸 응답의 안내. 갱신 실패(AUTH_REFRESH_INVALID)도 여기에 온다.
+const protectedRejections = new Map([
+  ...meRejections,
+  ['401 AUTH_REFRESH_INVALID', sessionEnded],
+]);
 
 async function discardRefreshToken(): Promise<boolean> {
   try {
@@ -163,100 +152,103 @@ async function discardRefreshToken(): Promise<boolean> {
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
+  // Provider마다 세션 하나를 만든다. 다시 마운트하면 새 세션으로 시작한다.
+  const [auth] = useState(createAuthSession);
+  const session = useSyncExternalStore(auth.subscribe, auth.getSession);
+  const endedBy = useSyncExternalStore(auth.subscribe, auth.getEndedBy);
   const [restoreState, setRestoreState] = useState<RestoreState>({
     status: 'restoring',
   });
   const restoring = useRef<Promise<void> | null>(null);
 
   // read -> refresh -> save -> me 순서로 복원한다. 각 단계에서 실패하면 retryNeeded 상태로 바뀌고, resumeAt에 재시도를 시작할 단계를 기록한다.
-  const restore = useCallback(async (start: RestoreStep) => {
-    let current: RestoreStep = start;
-    setRestoreState({ status: 'restoring' });
+  const restore = useCallback(
+    async (start: RestoreStep) => {
+      let current: RestoreStep = start;
+      setRestoreState({ status: 'restoring' });
 
-    let hasRefreshedOnExpiry = false;
-    while (true) {
-      switch (current.step) {
-        case 'read': {
-          let storedToken: string | null;
-          try {
-            storedToken = await readRefreshToken();
-          } catch {
-            setRestoreState({ status: 'retryNeeded', resumeAt: current });
-            return;
-          }
-          if (!storedToken) {
-            setRestoreState({ status: 'done' });
-            return;
-          }
-          current = { step: 'refresh', staleRefreshToken: storedToken };
-          break;
-        }
-        case 'refresh': {
-          const result = await apiRequest('/api/auth/refresh', {
-            method: 'POST',
-            json: { refreshToken: current.staleRefreshToken },
-          });
-          if (result.kind === 'success' && isTokens(result.data)) {
-            current = { step: 'save', tokens: result.data };
+      let hasRefreshedOnExpiry = false;
+      while (true) {
+        switch (current.step) {
+          case 'read': {
+            let storedToken: string | null;
+            try {
+              storedToken = await readRefreshToken();
+            } catch {
+              setRestoreState({ status: 'retryNeeded', resumeAt: current });
+              return;
+            }
+            if (!storedToken) {
+              setRestoreState({ status: 'done' });
+              return;
+            }
+            current = { step: 'refresh', staleRefreshToken: storedToken };
             break;
           }
-          const message = refreshRejections.get(problemCode(result) ?? '');
-          if (message) {
-            // 삭제에 실패해도 복원은 끝낸다. 남은 토큰은 서버가 이미 거부한 값이라
-            // 다음 시작 때 다시 거부되고, 그때 다시 삭제한다.
-            await discardRefreshToken();
-            setRestoreState({ status: 'done', message });
-            return;
-          }
-          setRestoreState({ status: 'retryNeeded', resumeAt: current });
-          return;
-        }
-        case 'save': {
-          try {
-            await writeRefreshToken(current.tokens.refreshToken);
-          } catch {
+          case 'refresh': {
+            const result = await auth.refresh(current.staleRefreshToken);
+            if (result.kind === 'success' && isTokens(result.data)) {
+              current = { step: 'save', tokens: result.data };
+              break;
+            }
+            const message = refreshRejections.get(problemKey(result) ?? '');
+            if (message) {
+              // 삭제에 실패해도 복원은 끝낸다. 남은 토큰은 서버가 이미 거부한 값이라
+              // 다음 시작 때 다시 거부되고, 그때 다시 삭제한다.
+              await discardRefreshToken();
+              setRestoreState({ status: 'done', message });
+              return;
+            }
             setRestoreState({ status: 'retryNeeded', resumeAt: current });
             return;
           }
-          current = { step: 'me', tokens: current.tokens };
-          break;
-        }
-        case 'me': {
-          const { accessToken, refreshToken } = current.tokens;
-          const result = await apiRequest('/api/guardians/me', {
-            headers: { Authorization: `Bearer ${accessToken}` },
-          });
-          if (result.kind === 'success' && isGuardian(result.data)) {
-            setSession({ accessToken, refreshToken, guardian: result.data });
-            setRestoreState({ status: 'done' });
-            return;
-          }
-          const code = problemCode(result);
-          const message = meRejections.get(code ?? '');
-          if (message) {
-            // 삭제에 실패해도 복원은 끝낸다. 남은 토큰은 서버가 이미 거부한 값이라
-            // 다음 시작 때 다시 거부되고, 그때 다시 삭제한다.
-            await discardRefreshToken();
-            setRestoreState({ status: 'done', message });
-            return;
-          }
-          let resumeAt: RestoreStep = current;
-          if (code === 'AUTH_TOKEN_EXPIRED') {
-            resumeAt = { step: 'refresh', staleRefreshToken: refreshToken };
-
-            if (!hasRefreshedOnExpiry) {
-              hasRefreshedOnExpiry = true;
-              current = resumeAt;
-              break;
+          case 'save': {
+            try {
+              await writeRefreshToken(current.tokens.refreshToken);
+            } catch {
+              setRestoreState({ status: 'retryNeeded', resumeAt: current });
+              return;
             }
+            current = { step: 'me', tokens: current.tokens };
+            break;
           }
-          setRestoreState({ status: 'retryNeeded', resumeAt });
-          return;
+          case 'me': {
+            const { accessToken, refreshToken } = current.tokens;
+            const result = await apiRequest('/api/guardians/me', {
+              headers: { Authorization: `Bearer ${accessToken}` },
+            });
+            if (result.kind === 'success' && isGuardian(result.data)) {
+              auth.start({ accessToken, refreshToken, guardian: result.data });
+              setRestoreState({ status: 'done' });
+              return;
+            }
+            const key = problemKey(result);
+            const message = meRejections.get(key ?? '');
+            if (message) {
+              // 삭제에 실패해도 복원은 끝낸다. 남은 토큰은 서버가 이미 거부한 값이라
+              // 다음 시작 때 다시 거부되고, 그때 다시 삭제한다.
+              await discardRefreshToken();
+              setRestoreState({ status: 'done', message });
+              return;
+            }
+            let resumeAt: RestoreStep = current;
+            if (key === '401 AUTH_TOKEN_EXPIRED') {
+              resumeAt = { step: 'refresh', staleRefreshToken: refreshToken };
+
+              if (!hasRefreshedOnExpiry) {
+                hasRefreshedOnExpiry = true;
+                current = resumeAt;
+                break;
+              }
+            }
+            setRestoreState({ status: 'retryNeeded', resumeAt });
+            return;
+          }
         }
       }
-    }
-  }, []);
+    },
+    [auth],
+  );
 
   const restoreOnce = useCallback(
     (start: RestoreStep) => {
@@ -286,13 +278,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  const clearRestoreMessage = useCallback(() => {
+  const clearSessionNotice = useCallback(() => {
     setRestoreState((current) =>
       current.status === 'done' && current.message
         ? { status: 'done' }
         : current,
     );
-  }, []);
+    auth.clearEndedBy();
+  }, [auth]);
 
   async function login(credentials: LoginRequest, signal: AbortSignal) {
     const result = await apiRequest('/api/auth/login', {
@@ -312,7 +305,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // 삭제에 실패하면 로그인을 완료해 기기에 남은 토큰과 메모리 세션을 맞춘다.
       // 사용자가 모르는 저장 세션을 남기지 않기 위해서다.
       if (signal.aborted && (await discardRefreshToken())) return;
-      setSession({ accessToken, refreshToken, guardian });
+      auth.start({ accessToken, refreshToken, guardian });
       return;
     }
     if (result.kind === 'network-error')
@@ -329,52 +322,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return fallback;
   }
 
-  const accessToken = session?.accessToken;
   const loadGuardian = useCallback(
     async (signal: AbortSignal) => {
-      if (!accessToken) return false;
-      const result = await apiRequest('/api/guardians/me', {
-        headers: { Authorization: `Bearer ${accessToken}` },
-        signal,
-      });
+      const generation = auth.getGeneration();
+      const result = await auth.request('/api/guardians/me', { signal });
       if (signal.aborted) return false;
       if (result.kind === 'success' && isGuardian(result.data)) {
-        const guardian = result.data;
-        setSession((current) =>
-          current?.accessToken === accessToken
-            ? { ...current, guardian }
-            : current,
-        );
+        auth.updateGuardian(generation, result.data);
         return true;
       }
-      if (result.kind === 'http-error' && result.error.kind === 'problem') {
-        const { status, code } = result.error;
-        let message: string | undefined;
-        if (
-          status === 401 &&
-          (code === 'AUTH_TOKEN_EXPIRED' || code === 'AUTH_TOKEN_INVALID')
-        ) {
-          message = '세션이 종료됐어요. 다시 로그인해 주세요.';
-        } else if (status === 403 && code === 'ACCOUNT_RESTRICTED') {
-          message = '이용이 제한된 계정이에요.';
-        } else if (status === 403 && code === 'ACCOUNT_WITHDRAWN') {
-          message = '탈퇴한 계정이에요.';
-        }
-        if (message) {
-          setSession((current) =>
-            current?.accessToken === accessToken ? null : current,
-          );
-          return message;
-        }
-      }
+      // 서버 거부면 auth.request가 세션을 끝냈고 안내는 로그인 화면이 보여 준다.
       return false;
     },
-    [accessToken],
+    [auth],
   );
 
   // 기기 로그아웃 완료 여부를 반환한다. 서버 폐기 결과는 반영하지 않는다.
   async function logout() {
-    const refreshToken = session?.refreshToken;
+    const generation = auth.getGeneration();
+    // 진행 중 갱신을 기다려 최신 refresh를 쓰는 처리(D3)는 6c에서 연결한다.
+    const refreshToken = auth.getSession()?.refreshToken;
     if (refreshToken) {
       // 결과를 쓰지 않으므로 기다리지 않는다.
       apiRequest('/api/auth/logout', {
@@ -384,9 +351,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     // 삭제에 실패하면 토큰이 기기에 남아 재시작 때 복원되므로 세션을 유지한다.
     if (!(await discardRefreshToken())) return false;
-    setSession((current) =>
-      current?.refreshToken === refreshToken ? null : current,
-    );
+    auth.end(generation);
     return true;
   }
 
@@ -399,11 +364,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           restoreState.status === 'retryNeeded'
             ? failureOf[restoreState.resumeAt.step]
             : undefined,
-        restoreMessage:
-          restoreState.status === 'done' ? restoreState.message : undefined,
+        sessionNotice:
+          (restoreState.status === 'done' ? restoreState.message : undefined) ??
+          (endedBy ? protectedRejections.get(endedBy) : undefined),
         retryRestore,
         skipRestore,
-        clearRestoreMessage,
+        clearSessionNotice,
         login,
         loadGuardian,
         logout,
