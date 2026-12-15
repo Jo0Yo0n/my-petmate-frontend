@@ -1,6 +1,6 @@
 import { apiRequest, type ApiResult } from '../api/client';
 import type { components } from '../api/openapi';
-import { writeRefreshToken } from './tokenStore';
+import { deleteRefreshToken, writeRefreshToken } from './tokenStore';
 
 type Guardian = components['schemas']['Guardian'];
 export type Tokens = Pick<
@@ -17,12 +17,10 @@ type RequestOptions = Omit<
   'headers'
 > & { headers?: HeadersInit };
 
-// unavailable: 갱신하지 못했지만 세션은 유지한다. 원 요청의 만료 응답을 그대로 돌려준다.
-type Renewal =
-  | { kind: 'renewed' }
-  | { kind: 'ended' }
-  | { kind: 'rejected'; result: ApiResult }
-  | { kind: 'unavailable' };
+// 갱신에 실패하면 원 요청이 대신 받을 결과를 담는다. (ok: false)
+type Renewal = { ok: true } | { ok: false; result: AuthorizedResult };
+
+const ENDED: Renewal = { ok: false, result: { kind: 'session-ended' } };
 
 /** 오류 계약의 status와 code를 묶어 "401 AUTH_TOKEN_EXPIRED" 형태로 만든다. */
 export function problemKey(result: AuthorizedResult): string | undefined {
@@ -32,6 +30,8 @@ export function problemKey(result: AuthorizedResult): string | undefined {
 }
 
 const EXPIRED = '401 AUTH_TOKEN_EXPIRED';
+
+export const REFRESH_STORE_FAILED = 'REFRESH_STORE_FAILED';
 
 // 이 응답을 받으면 갱신 없이 세션을 끝낸다.
 const sessionRejections = new Set([
@@ -63,7 +63,7 @@ export function createAuthSession() {
   let session: Session | null = null;
   // 로그인·복원 성공·세션 종료 때 올린다. 시작할 때와 값이 다르면 비동기 결과를 버린다.
   let generation = 0;
-  // 서버 거부로 세션이 끝났을 때 그 응답("401 AUTH_TOKEN_INVALID" 등). 로그인 화면 안내에 쓴다.
+  // 서버 거부("401 AUTH_TOKEN_INVALID" 등)나 REFRESH_STORE_FAILED로 세션이 끝나면 해당 원인을 남기는 변수
   let endedBy: string | undefined;
   let refreshing: { refreshToken: string; promise: Promise<ApiResult> } | null =
     null;
@@ -107,14 +107,24 @@ export function createAuthSession() {
   }
 
   /**
-   * 시작한 세대가 아직 현재 세대일 때만 세션을 끝낸다.
-   * reason은 세션을 끝낸 서버 응답이며 사용자가 직접 로그아웃하면 없다.
+   * 시작한 세대가 아직 현재 세대일 때만 세션을 끝내고 true를 반환한다.
+   * reason은 종료 사유이며 사용자가 직접 로그아웃하면 없다.
    */
   function end(expected: number, reason?: string) {
-    if (expected !== generation) return;
+    if (expected !== generation) return false;
     generation += 1;
     endedBy = reason;
     publish(null);
+    return true;
+  }
+
+  async function endAndDiscard(expected: number, reason: string) {
+    if (!end(expected, reason)) return;
+    try {
+      await deleteRefreshToken();
+    } catch {
+      // 이미 끝낸 세션이라 더 이상의 동작 없음
+    }
   }
 
   function updateGuardian(expected: number, guardian: Guardian) {
@@ -149,32 +159,36 @@ export function createAuthSession() {
   }
 
   async function runRenewal(expected: number): Promise<Renewal> {
-    const ended: Renewal = { kind: 'ended' };
-    if (expected !== generation || !session) return ended;
+    if (expected !== generation || !session) return ENDED;
 
     const result = await refresh(session.refreshToken);
-    if (expected !== generation || !session) return ended;
+    if (expected !== generation || !session) return ENDED;
     if (result.kind !== 'success' || !isTokens(result.data)) {
-      const key = problemKey(result);
-      if (key && sessionRejections.has(key)) {
-        end(expected, key);
-        return { kind: 'rejected', result };
-      }
-      // 통신 실패·5xx의 세부 분기는 6b에서 다룬다.
-      return { kind: 'unavailable' };
+      // /refresh 요청의 통신 실패·5xx는 자동으로 반복하지 않는다. 응답 유실이었다면 사용자가 다시 시도할 때
+      // 이전 refresh가 AUTH_REFRESH_INVALID로 거부되어 여기서 세션이 끝난다.
+      await endsSessionIfRejected(expected, result);
+
+      // 2xx지만 토큰 쌍이 아닌 경우
+      const unusable = result.kind === 'success' || result.kind === 'empty';
+      return {
+        ok: false,
+        result: unusable ? { kind: 'invalid-json' } : result,
+      };
     }
 
     const { accessToken, refreshToken } = result.data;
     try {
       await writeRefreshToken(refreshToken);
     } catch {
-      // 저장 실패 시 세션 종료·재로그인 안내(D2)는 6b에서 연결한다.
-      return { kind: 'unavailable' };
+      // 서버는 이미 회전했으므로 기기의 이전 refresh로는 재시작 때 복원할 수 없다.
+      // 저장은 다시 시도하지 않는다. Keychain 실패는 기기 문제일 가능성이 높아서다.
+      await endAndDiscard(expected, REFRESH_STORE_FAILED);
+      return ENDED;
     }
     // 저장 중 세션이 끝난 경우의 기기 값 정리(D3)는 6c에서 다룬다.
-    if (expected !== generation || !session) return ended;
+    if (expected !== generation || !session) return ENDED;
     publish({ ...session, accessToken, refreshToken });
-    return { kind: 'renewed' };
+    return { ok: true };
   }
 
   function send(
@@ -202,15 +216,15 @@ export function createAuthSession() {
 
     const firstTry = await send(path, options, sentToken);
     if (expected !== generation) return { kind: 'session-ended' };
-    if (problemKey(firstTry) !== EXPIRED)
-      return finishRequest(expected, firstTry);
+    if (problemKey(firstTry) !== EXPIRED) {
+      await endsSessionIfRejected(expected, firstTry);
+      return firstTry;
+    }
 
     // 이미 다른 요청이 갱신했으면 새 회전 없이 현재 토큰으로 재시도한다.
     if (session?.accessToken === sentToken) {
       const renewal = await renewToken(expected);
-      if (renewal.kind === 'ended') return { kind: 'session-ended' };
-      if (renewal.kind === 'rejected') return renewal.result;
-      if (renewal.kind === 'unavailable') return firstTry;
+      if (!renewal.ok) return renewal.result;
     }
     const currentToken = session?.accessToken;
     if (expected !== generation || !currentToken) {
@@ -219,16 +233,14 @@ export function createAuthSession() {
 
     const retried = await send(path, options, currentToken);
     if (expected !== generation) return { kind: 'session-ended' };
-    return finishRequest(expected, retried);
+    await endsSessionIfRejected(expected, retried);
+    return retried;
   }
 
-  function finishRequest(
-    expected: number,
-    result: ApiResult,
-  ): AuthorizedResult {
+  // 세션을 끝내는 거부 4종이면 세션을 끝내고 기기 토큰을 지운다.
+  async function endsSessionIfRejected(expected: number, result: ApiResult) {
     const key = problemKey(result);
-    if (key && sessionRejections.has(key)) end(expected, key);
-    return result;
+    if (key && sessionRejections.has(key)) await endAndDiscard(expected, key);
   }
 
   return {
