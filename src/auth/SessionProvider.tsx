@@ -14,6 +14,7 @@ import {
   createAuthSession,
   isTokens,
   problemKey,
+  REFRESH_STORE_FAILED,
   type Session,
   type Tokens,
 } from './authSession';
@@ -136,10 +137,11 @@ const meRejections = new Map([
   ['401 AUTH_TOKEN_INVALID', sessionEnded],
   ...accountRejections,
 ]);
-// 보호 요청이 세션을 끝낸 응답의 안내. 갱신 실패(AUTH_REFRESH_INVALID)도 여기에 온다.
+// 보호 요청이 세션을 끝낸 이유의 안내. 갱신 거부(AUTH_REFRESH_INVALID)와 새 refresh 저장 실패도 여기에 온다.
 const protectedRejections = new Map([
   ...meRejections,
   ['401 AUTH_REFRESH_INVALID', sessionEnded],
+  [REFRESH_STORE_FAILED, storeFailure],
 ]);
 
 async function discardRefreshToken(): Promise<boolean> {

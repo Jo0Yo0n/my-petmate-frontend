@@ -3,14 +3,20 @@ import * as SecureStore from 'expo-secure-store';
 import { useEffect } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import type { components } from '../../src/api/openapi';
+import ProfileScreen from '../../src/app/profile';
 import { createAuthSession } from '../../src/auth/authSession';
 import { SessionProvider, useSession } from '../../src/auth/SessionProvider';
+import { SpinnerProvider } from '../../src/components/Spinner';
 
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'when-unlocked-this-device-only',
   setItemAsync: jest.fn(),
   getItemAsync: jest.fn(),
   deleteItemAsync: jest.fn(),
+}));
+jest.mock('expo-router', () => ({ Redirect: jest.fn(() => null) }));
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaView: require('react-native').View,
 }));
 
 const guardian: components['schemas']['Guardian'] = {
@@ -59,18 +65,24 @@ type Call = {
   path: string;
   authorization: string | null;
   respond: (response: Response) => Promise<void>;
+  // 응답을 받지 못한 통신 실패. 서버 처리 여부는 앱이 알 수 없다.
+  fail: () => Promise<void>;
 };
 let calls: Call[];
 function holdFetch() {
   calls = [];
   jest.spyOn(globalThis, 'fetch').mockImplementation(
     (url, init) =>
-      new Promise<Response>((resolve) => {
+      new Promise<Response>((resolve, reject) => {
         calls.push({
           path: String(url).replace('http://localhost', ''),
           authorization: new Headers(init?.headers).get('Authorization'),
           respond: async (response) => {
             resolve(response);
+            await settle();
+          },
+          fail: async () => {
+            reject(new TypeError('Network request failed'));
             await settle();
           },
         });
@@ -82,9 +94,10 @@ const callsTo = (path: string) => calls.filter((call) => call.path === path);
 const pending = (path: string) =>
   callsTo(path).filter((call) => !answered.has(call));
 const answered = new Set<Call>();
-async function answer(call: Call, response: Response) {
+async function answer(call: Call, response: Response | 'network-error') {
   answered.add(call);
-  await call.respond(response);
+  if (response === 'network-error') await call.fail();
+  else await call.respond(response);
 }
 
 function signedIn() {
@@ -374,4 +387,272 @@ test('직접 로그아웃하면 로그인 안내를 남기지 않는다', async 
 
   expect(session.guardian).toBeNull();
   expect(session.sessionNotice).toBeUndefined();
+});
+
+// 6b: 갱신 실패 종류별 처리. 실제 인증 코드에 fetch·SecureStore만 제어한다.
+const serverError = () => problem(500, 'INTERNAL_SERVER_ERROR');
+const sessionEndedNotice = '세션이 종료됐어요. 다시 로그인해 주세요.';
+const storeFailureNotice =
+  '로그인 정보를 기기에 저장하지 못했어요. 다시 로그인해 주세요.';
+
+test.each([
+  ['통신 실패', 'network-error' as const, { kind: 'network-error' }],
+  [
+    '500',
+    serverError,
+    {
+      kind: 'http-error',
+      error: { status: 500, code: 'INTERNAL_SERVER_ERROR' },
+    },
+  ],
+])(
+  '갱신이 %s이면 세션을 유지하고 원 요청은 갱신 실패 결과를 받는다',
+  async (_, response, expected) => {
+    const auth = signedIn();
+    const results = [getMe(auth), getMe(auth)];
+    await settle();
+    for (const call of pending('/api/guardians/me'))
+      await answer(call, expired());
+    await answer(
+      callsTo('/api/auth/refresh')[0],
+      response === 'network-error' ? response : response(),
+    );
+
+    for (const result of await Promise.all(results))
+      expect(result).toMatchObject(expected);
+    expect(auth.getSession()?.refreshToken).toBe('fixture-refresh-1');
+    expect(callsTo('/api/auth/refresh')).toHaveLength(1);
+    expect(callsTo('/api/guardians/me')).toHaveLength(2);
+    expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+    expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+  },
+);
+
+test.each([
+  ['토큰 쌍이 아니면', () => ok({ accessToken: 'x' })],
+  ['본문 없는 204이면', () => new Response(null, { status: 204 })],
+])(
+  '갱신 응답이 %s 세션을 유지하고 원 요청은 성공으로 받지 않는다',
+  async (_, response) => {
+    const auth = signedIn();
+    const result = getMe(auth);
+    await settle();
+    await answer(pending('/api/guardians/me')[0], expired());
+    await answer(callsTo('/api/auth/refresh')[0], response());
+
+    expect((await result).kind).toBe('invalid-json');
+    expect(auth.getSession()?.refreshToken).toBe('fixture-refresh-1');
+    expect(callsTo('/api/guardians/me')).toHaveLength(1);
+  },
+);
+
+test('동시 만료 세 요청의 새 refresh 저장이 실패하면 재시도 없이 세션을 끝내고 기기 토큰을 지운다', async () => {
+  const auth = signedIn();
+  jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error());
+  const results = [getMe(auth), getMe(auth), getMe(auth)];
+  await settle();
+  for (const call of pending('/api/guardians/me'))
+    await answer(call, expired());
+  await answer(callsTo('/api/auth/refresh')[0], ok(tokens(2)));
+
+  expect((await Promise.all(results)).map((r) => r.kind)).toEqual([
+    'session-ended',
+    'session-ended',
+    'session-ended',
+  ]);
+  expect(callsTo('/api/auth/refresh')).toHaveLength(1);
+  expect(callsTo('/api/guardians/me')).toHaveLength(3);
+  expect(SecureStore.setItemAsync).toHaveBeenCalledTimes(1);
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+  expect(auth.getSession()).toBeNull();
+});
+
+test('두 요청이 함께 AUTH_TOKEN_INVALID를 받아도 기기 토큰 삭제는 한 번이다', async () => {
+  const auth = signedIn();
+  const results = [getMe(auth), getMe(auth)];
+  await settle();
+  for (const call of pending('/api/guardians/me'))
+    await answer(call, problem(401, 'AUTH_TOKEN_INVALID'));
+  await Promise.all(results);
+
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+  expect(auth.getSession()).toBeNull();
+});
+
+// 내 정보 화면을 함께 그려 "다시 시도" 버튼과 로그인 안내를 확인한다.
+async function signInProfile() {
+  await act(async () => {
+    screen = create(
+      <SessionProvider>
+        <SpinnerProvider>
+          <Probe />
+          <ProfileScreen />
+        </SpinnerProvider>
+      </SessionProvider>,
+    );
+  });
+  const login = session.login(credentials, new AbortController().signal);
+  await settle();
+  await act(() =>
+    answer(callsTo('/api/auth/login')[0], ok({ ...tokens(1), guardian })),
+  );
+  await act(async () => {
+    await login;
+  });
+}
+const shows = (label: string) =>
+  screen.root.findAll((node) => node.props.accessibilityLabel === label)
+    .length > 0;
+function pressRetry() {
+  const button = screen.root.findAll(
+    (node) =>
+      node.props.accessibilityLabel === '다시 시도' &&
+      typeof node.props.onPress === 'function',
+  )[0];
+  act(() => button.props.onPress());
+}
+
+test.each([
+  ['통신 실패', 'network-error' as const],
+  ['500', serverError],
+])(
+  '내 정보 조회 중 갱신이 %s이면 다시 시도를 보여 주고 누르면 갱신을 한 번 더 보낸다',
+  async (_, response) => {
+    await signInProfile();
+    await act(() => answer(pending('/api/guardians/me')[0], expired()));
+    await act(() =>
+      answer(
+        callsTo('/api/auth/refresh')[0],
+        response === 'network-error' ? response : response(),
+      ),
+    );
+
+    expect(session.guardian).not.toBeNull();
+    expect(shows('다시 시도')).toBe(true);
+    expect(callsTo('/api/auth/refresh')).toHaveLength(1);
+
+    pressRetry();
+    await settle();
+    await act(() => answer(pending('/api/guardians/me')[0], expired()));
+    expect(callsTo('/api/auth/refresh')).toHaveLength(2);
+  },
+);
+
+test('회전 응답을 받지 못한 뒤 다시 시도해 AUTH_REFRESH_INVALID를 받으면 세션을 끝내고 기기 토큰을 지운다', async () => {
+  await signInProfile();
+  await act(() => answer(pending('/api/guardians/me')[0], expired()));
+  await act(() => answer(callsTo('/api/auth/refresh')[0], 'network-error'));
+  expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+
+  pressRetry();
+  await settle();
+  await act(() => answer(pending('/api/guardians/me')[0], expired()));
+  await act(() =>
+    answer(
+      callsTo('/api/auth/refresh')[1],
+      problem(401, 'AUTH_REFRESH_INVALID'),
+    ),
+  );
+
+  expect(session.guardian).toBeNull();
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+  expect(session.sessionNotice).toBe(sessionEndedNotice);
+});
+
+test('내 정보 조회 중 새 refresh 저장이 실패하면 세션을 끝내고 저장 실패를 안내한다', async () => {
+  await signInProfile();
+  jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error());
+  await act(() => answer(pending('/api/guardians/me')[0], expired()));
+  await act(() => answer(callsTo('/api/auth/refresh')[0], ok(tokens(2))));
+
+  expect(session.guardian).toBeNull();
+  expect(callsTo('/api/guardians/me')).toHaveLength(1);
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+  expect(session.sessionNotice).toBe(storeFailureNotice);
+});
+
+// 보호 요청이 직접 받거나(me) 갱신이 받은(refresh) 세션 종료 응답
+test.each([
+  ['me', 401, 'AUTH_TOKEN_INVALID', sessionEndedNotice],
+  ['me', 403, 'ACCOUNT_RESTRICTED', '이용이 제한된 계정이에요.'],
+  ['me', 403, 'ACCOUNT_WITHDRAWN', '탈퇴한 계정이에요.'],
+  ['refresh', 401, 'AUTH_REFRESH_INVALID', sessionEndedNotice],
+  ['refresh', 403, 'ACCOUNT_RESTRICTED', '이용이 제한된 계정이에요.'],
+  ['refresh', 403, 'ACCOUNT_WITHDRAWN', '탈퇴한 계정이에요.'],
+])(
+  '%s가 %i %s를 받으면 기기 토큰을 지우고 상태를 안내한다',
+  async (route, status, code, notice) => {
+    await signInProfile();
+    if (route === 'me') {
+      await act(() =>
+        answer(pending('/api/guardians/me')[0], problem(status, code)),
+      );
+    } else {
+      await act(() => answer(pending('/api/guardians/me')[0], expired()));
+      await act(() =>
+        answer(callsTo('/api/auth/refresh')[0], problem(status, code)),
+      );
+    }
+
+    expect(session.guardian).toBeNull();
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+    expect(session.sessionNotice).toBe(notice);
+  },
+);
+
+test.each([
+  ['새 refresh 저장 실패', storeFailureNotice],
+  ['401 AUTH_REFRESH_INVALID', sessionEndedNotice],
+  ['401 AUTH_TOKEN_INVALID', sessionEndedNotice],
+  ['403 ACCOUNT_RESTRICTED', '이용이 제한된 계정이에요.'],
+  ['403 ACCOUNT_WITHDRAWN', '탈퇴한 계정이에요.'],
+])('%s 뒤 기기 토큰 삭제가 실패해도 세션은 끝난다', async (cause, notice) => {
+  await signInProfile();
+  jest.mocked(SecureStore.deleteItemAsync).mockRejectedValue(new Error());
+  const me = pending('/api/guardians/me')[0];
+  if (cause === '새 refresh 저장 실패') {
+    jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error());
+    await act(() => answer(me, expired()));
+    await act(() => answer(callsTo('/api/auth/refresh')[0], ok(tokens(2))));
+  } else if (cause === '401 AUTH_REFRESH_INVALID') {
+    await act(() => answer(me, expired()));
+    await act(() =>
+      answer(
+        callsTo('/api/auth/refresh')[0],
+        problem(401, 'AUTH_REFRESH_INVALID'),
+      ),
+    );
+  } else {
+    const [status, code] = cause.split(' ');
+    await act(() => answer(me, problem(Number(status), code)));
+  }
+
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+  expect(session.guardian).toBeNull();
+  expect(session.sessionNotice).toBe(notice);
+});
+
+test('AUTH_TOKEN_INVALID로 세션이 끝나면 앱을 다시 시작해도 복원하지 않는다', async () => {
+  // 기기 저장소를 값 하나로 흉내 낸다.
+  let stored: string | null = null;
+  jest.mocked(SecureStore.setItemAsync).mockImplementation(async (_, value) => {
+    stored = value;
+  });
+  jest.mocked(SecureStore.getItemAsync).mockImplementation(async () => stored);
+  jest.mocked(SecureStore.deleteItemAsync).mockImplementation(async () => {
+    stored = null;
+  });
+  await signInProfile();
+  expect(stored).not.toBeNull();
+  await act(() =>
+    answer(pending('/api/guardians/me')[0], problem(401, 'AUTH_TOKEN_INVALID')),
+  );
+  expect(stored).toBeNull();
+
+  act(() => screen.unmount());
+  await startApp();
+
+  expect(session.restoreStatus).toBe('done');
+  expect(session.guardian).toBeNull();
+  expect(callsTo('/api/auth/refresh')).toHaveLength(0);
 });
