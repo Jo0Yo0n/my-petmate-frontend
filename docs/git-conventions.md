@@ -20,17 +20,17 @@
 
 ### 허용 type
 
-| type       | 사용 기준                                 | 프론트 예시                                                   |
-|------------|-------------------------------------------|---------------------------------------------------------------|
-| `feat`     | 사용자에게 제공하는 새 기능               | `feat: add email login`                                       |
-| `fix`      | 기존 동작의 오류 수정                     | `fix: prevent duplicate login submissions`                    |
-| `docs`     | 문서만 변경                               | `docs: detail F0 and F1 implementation tasks`                 |
-| `design`   | 목업·시안·디자인 에셋 변경                | `design: update interactive mockups and shared UI components` |
-| `test`     | 테스트 추가·수정                          | `test: cover concurrent token refresh requests`               |
-| `refactor` | 사용자 동작을 유지하는 코드 구조 변경     | `refactor: simplify session cleanup`                          |
-| `chore`    | 다른 type에 해당하지 않는 저장소 유지보수 | `chore: ignore local Expo state`                              |
-| `build`    | 앱 생성·빌드 설정·의존성 변경             | `build: initialize Expo application`                          |
-| `ci`       | CI 워크플로 변경                          | `ci: run frontend checks on pull requests`                    |
+| type | 사용 기준 | 프론트 예시 |
+| --- | --- | --- |
+| `feat` | 사용자에게 제공하는 새 기능 | `feat: add email login` |
+| `fix` | 기존 동작의 오류 수정 | `fix: prevent duplicate login submissions` |
+| `docs` | 문서만 변경 | `docs: detail F0 and F1 implementation tasks` |
+| `design` | 목업·시안·디자인 에셋 변경 | `design: update interactive mockups and shared UI components` |
+| `test` | 테스트 추가·수정 | `test: cover concurrent token refresh requests` |
+| `refactor` | 사용자 동작을 유지하는 코드 구조 변경 | `refactor: simplify session cleanup` |
+| `chore` | 다른 type에 해당하지 않는 저장소 유지보수 | `chore: ignore local Expo state` |
+| `build` | 앱 생성·빌드 설정·의존성 변경 | `build: initialize Expo application` |
+| `ci` | CI 워크플로 변경 | `ci: run frontend checks on pull requests` |
 
 표의 예시는 메시지 작성 예이며 해당 기능·설정의 구현 완료를 뜻하지 않는다. 기능에 필요한 테스트·문서를 함께 변경했다면 주된 목적에 맞는 type을 사용한다. 테스트가 포함됐다는 이유만으로 `test`로 분류하지
 않는다.
@@ -83,17 +83,17 @@
 
 ### 예시
 
-| 작업                        | 브랜치명                          |
-|-----------------------------|-----------------------------------|
-| F0·F1 공통 Git 규칙 정비    | `docs/f0-f1-git-conventions`      |
-| F0·F1 구현 계획 상세화      | `docs/f0-f1-implementation-plan`  |
-| F0 첫 Expo 앱 생성          | `build/f0-expo-setup`             |
-| F0 로그인·가입 화면 이동    | `feat/f0-auth-navigation`         |
-| F0 API 오류 파서            | `feat/f0-api-error-parser`        |
-| F1 로그인·로그아웃          | `feat/f1-login-logout`            |
-| F1 세션 복원                | `feat/f1-session-restore`         |
+| 작업 | 브랜치명 |
+| --- | --- |
+| F0·F1 공통 Git 규칙 정비 | `docs/f0-f1-git-conventions` |
+| F0·F1 구현 계획 상세화 | `docs/f0-f1-implementation-plan` |
+| F0 첫 Expo 앱 생성 | `build/f0-expo-setup` |
+| F0 로그인·가입 화면 이동 | `feat/f0-auth-navigation` |
+| F0 API 오류 파서 | `feat/f0-api-error-parser` |
+| F1 로그인·로그아웃 | `feat/f1-login-logout` |
+| F1 세션 복원 | `feat/f1-session-restore` |
 | F1 동시 토큰 갱신 오류 수정 | `fix/f1-concurrent-token-refresh` |
-| F1 인증 통합 테스트         | `test/f1-auth-integration`        |
+| F1 인증 통합 테스트 | `test/f1-auth-integration` |
 
 Issue 번호는 브랜치명에 강제하지 않고 PR 제목과 본문에 명시한다.
 

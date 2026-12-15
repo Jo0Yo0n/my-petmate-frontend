@@ -7,12 +7,12 @@ HTML/CSS와 작은 JS로 만든 설계 자료이며 실제 RN 앱이 아니다.
 
 ## 진입점과 적용 범위
 
-| 진입점                                    | 범위                                                     |
-|-------------------------------------------|----------------------------------------------------------|
-| [와이어프레임](index.html)                | 무채색으로 구조·기능·상태를 확인하는 보기                |
+| 진입점 | 범위 |
+| --- | --- |
+| [와이어프레임](index.html) | 무채색으로 구조·기능·상태를 확인하는 보기 |
 | [화면별 디자인 목차](sunshine-board.html) | 화면별 디자인 적용 여부·마일스톤·두 보기 링크와 미리보기 |
-| [컴포넌트 목차](components.html)          | 공통 컴포넌트·변형과 F1 화면별 전체 상태 링크            |
-| [디자인 미리보기](sunshine.html)          | Sunshine 시각 규칙으로 같은 기능·상태를 확인하는 보기    |
+| [컴포넌트 목차](components.html) | 공통 컴포넌트·변형과 F1 화면별 전체 상태 링크 |
+| [디자인 미리보기](sunshine.html) | Sunshine 시각 규칙으로 같은 기능·상태를 확인하는 보기 |
 
 ## 실행
 
@@ -22,20 +22,20 @@ HTML/CSS와 작은 JS로 만든 설계 자료이며 실제 RN 앱이 아니다.
 
 ## 파일별 역할
 
-| 파일                                                                                                            | 책임                                                                                                 |
-|-----------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
-| [preview-navigation.js](scripts/preview-navigation.js), [preview-navigation.css](styles/preview-navigation.css) | 네 페이지의 공통 헤더·이동 메뉴·현재 보기 표시                                                       |
-| [wireframe.css](styles/wireframe.css)                                                                           | 공통 화면의 무채색 테마. 기능·상태 코드를 포함하지 않음                                              |
-| [preview-shell.js](scripts/preview-shell.js)                                                                    | 와이어프레임과 디자인 미리보기의 공통 조작 패널·휴대폰 프레임·팝업 틀                                |
-| [screens.js](scripts/screens.js)                                                                                | 화면 목록·ID·모의 반려견 데이터                                                                      |
-| [app.js](scripts/app.js)                                                                                        | 전체 와이어프레임 HTML 템플릿·화면 이동·상태·모의 동작                                               |
-| [tokens.css](styles/tokens.css), [styles.css](styles/styles.css), [design.css](styles/design.css)               | 와이어프레임과 디자인 미리보기가 사용하는 기반 변수·배치·폼·모달 스타일. 현재 실행 의존성이므로 유지 |
-| [ui-components.js](scripts/ui-components.js)                                                                    | 필드·선택·안내·확인·사진 자리·약속 카드 공통 렌더러                                                  |
-| [f1-states.js](scripts/f1-states.js), [f1-preview.js](scripts/f1-preview.js)                                    | F1 페이지별 상태 목록, 계정 화면과 상태 표현                                                         |
-| [components.html](components.html), [components.js](scripts/components.js)                                      | 같은 렌더러로 구성한 컴포넌트·상태 목차                                                              |
-| [sunshine.js](scripts/sunshine.js)                                                                              | 와이어프레임과 디자인 미리보기가 함께 사용하는 일부 화면 템플릿과 공통 배치                          |
-| [sunshine.css](styles/sunshine.css)                                                                             | 현재 Sunshine 팔레트·컴포넌트·화면별 스타일                                                          |
-| [sunshine-board.html](sunshine-board.html), [sunshine-board.css](styles/sunshine-board.css)                     | 화면별 마일스톤·디자인 적용 여부와 미리보기를 보여 주는 목차                                         |
+| 파일 | 책임 |
+| --- | --- |
+| [preview-navigation.js](scripts/preview-navigation.js), [preview-navigation.css](styles/preview-navigation.css) | 네 페이지의 공통 헤더·이동 메뉴·현재 보기 표시 |
+| [wireframe.css](styles/wireframe.css) | 공통 화면의 무채색 테마. 기능·상태 코드를 포함하지 않음 |
+| [preview-shell.js](scripts/preview-shell.js) | 와이어프레임과 디자인 미리보기의 공통 조작 패널·휴대폰 프레임·팝업 틀 |
+| [screens.js](scripts/screens.js) | 화면 목록·ID·모의 반려견 데이터 |
+| [app.js](scripts/app.js) | 전체 와이어프레임 HTML 템플릿·화면 이동·상태·모의 동작 |
+| [tokens.css](styles/tokens.css), [styles.css](styles/styles.css), [design.css](styles/design.css) | 와이어프레임과 디자인 미리보기가 사용하는 기반 변수·배치·폼·모달 스타일. 현재 실행 의존성이므로 유지 |
+| [ui-components.js](scripts/ui-components.js) | 필드·선택·안내·확인·사진 자리·약속 카드 공통 렌더러 |
+| [f1-states.js](scripts/f1-states.js), [f1-preview.js](scripts/f1-preview.js) | F1 페이지별 상태 목록, 계정 화면과 상태 표현 |
+| [components.html](components.html), [components.js](scripts/components.js) | 같은 렌더러로 구성한 컴포넌트·상태 목차 |
+| [sunshine.js](scripts/sunshine.js) | 와이어프레임과 디자인 미리보기가 함께 사용하는 일부 화면 템플릿과 공통 배치 |
+| [sunshine.css](styles/sunshine.css) | 현재 Sunshine 팔레트·컴포넌트·화면별 스타일 |
+| [sunshine-board.html](sunshine-board.html), [sunshine-board.css](styles/sunshine-board.css) | 화면별 마일스톤·디자인 적용 여부와 미리보기를 보여 주는 목차 |
 
 ## 활동 시간 표시 후보
 
