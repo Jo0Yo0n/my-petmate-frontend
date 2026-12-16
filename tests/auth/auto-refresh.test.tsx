@@ -64,6 +64,7 @@ const expired = () => problem(401, 'AUTH_TOKEN_EXPIRED');
 type Call = {
   path: string;
   authorization: string | null;
+  body: unknown;
   respond: (response: Response) => Promise<void>;
   // 응답을 받지 못한 통신 실패. 서버 처리 여부는 앱이 알 수 없다.
   fail: () => Promise<void>;
@@ -77,6 +78,8 @@ function holdFetch() {
         calls.push({
           path: String(url).replace('http://localhost', ''),
           authorization: new Headers(init?.headers).get('Authorization'),
+          body:
+            typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
           respond: async (response) => {
             resolve(response);
             await settle();
@@ -213,6 +216,7 @@ test.each([
     expect(callsTo('/api/guardians/me')).toHaveLength(2);
     expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
     expect(auth.getSession()).toBeNull();
+    expect(callsTo('/api/auth/logout')).toHaveLength(0);
   },
 );
 
@@ -228,6 +232,7 @@ test('AUTH_TOKEN_INVALID를 받으면 갱신 없이 세션을 정리한다', asy
   expect((await result).kind).toBe('http-error');
   expect(callsTo('/api/auth/refresh')).toHaveLength(0);
   expect(auth.getSession()).toBeNull();
+  expect(callsTo('/api/auth/logout')).toHaveLength(0);
 });
 
 test('refresh 요청이 AUTH_TOKEN_EXPIRED를 받아도 갱신하지 않는다', async () => {
@@ -465,6 +470,7 @@ test('동시 만료 세 요청의 새 refresh 저장이 실패하면 재시도 �
   expect(SecureStore.setItemAsync).toHaveBeenCalledTimes(1);
   expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
   expect(auth.getSession()).toBeNull();
+  expect(callsTo('/api/auth/logout')).toHaveLength(0);
 });
 
 test('두 요청이 함께 AUTH_TOKEN_INVALID를 받아도 기기 토큰 삭제는 한 번이다', async () => {
@@ -569,6 +575,7 @@ test('내 정보 조회 중 새 refresh 저장이 실패하면 세션을 끝내�
   expect(callsTo('/api/guardians/me')).toHaveLength(1);
   expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
   expect(session.sessionNotice).toBe(storeFailureNotice);
+  expect(callsTo('/api/auth/logout')).toHaveLength(0);
 });
 
 // 보호 요청이 직접 받거나(me) 갱신이 받은(refresh) 세션 종료 응답
@@ -597,6 +604,7 @@ test.each([
     expect(session.guardian).toBeNull();
     expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
     expect(session.sessionNotice).toBe(notice);
+    expect(callsTo('/api/auth/logout')).toHaveLength(0);
   },
 );
 
@@ -655,4 +663,208 @@ test('AUTH_TOKEN_INVALID로 세션이 끝나면 앱을 다시 시작해도 복�
   expect(session.restoreStatus).toBe('done');
   expect(session.guardian).toBeNull();
   expect(callsTo('/api/auth/refresh')).toHaveLength(0);
+});
+
+// 6c: 로그아웃과 갱신의 경합. 실제 인증 코드에 fetch·SecureStore만 제어한다.
+
+// 기기 저장소를 값 하나로 흉내 낸다. 저장은 finish를 부를 때 끝난다.
+function holdStore() {
+  const device: { stored: string | null; finish: (ok: boolean) => void } = {
+    stored: null,
+    finish: () => {},
+  };
+  jest.mocked(SecureStore.setItemAsync).mockImplementation(
+    (_, value) =>
+      new Promise<void>((resolve, reject) => {
+        device.finish = (ok) => {
+          if (ok) {
+            device.stored = value;
+            resolve();
+          } else reject(new Error('keychain unavailable'));
+        };
+      }),
+  );
+  jest.mocked(SecureStore.deleteItemAsync).mockImplementation(async () => {
+    device.stored = null;
+  });
+  return device;
+}
+const logoutBody = () => callsTo('/api/auth/logout').map((call) => call.body);
+const callOrder = (mock: unknown) =>
+  jest.mocked(mock as () => void).mock.invocationCallOrder;
+
+test('갱신 응답을 기다리는 중 로그아웃하면 갱신이 끝난 뒤 새 refresh로 서버 로그아웃을 보내고 기기 토큰을 지운다', async () => {
+  const auth = signedIn();
+  void getMe(auth);
+  await settle();
+  await answer(pending('/api/guardians/me')[0], expired());
+  const loggedOut = auth.logout();
+  await settle();
+  expect(callsTo('/api/auth/logout')).toHaveLength(0);
+
+  await answer(callsTo('/api/auth/refresh')[0], ok(tokens(2)));
+
+  expect(await loggedOut).toBe(true);
+  expect(logoutBody()).toEqual([{ refreshToken: 'fixture-refresh-2' }]);
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+  expect(auth.getSession()).toBeNull();
+});
+
+test('갱신한 토큰을 저장하는 중 로그아웃하면 저장이 끝난 뒤 지워 기기에 토큰이 남지 않는다', async () => {
+  const device = holdStore();
+  const auth = signedIn();
+  void getMe(auth);
+  await settle();
+  await answer(pending('/api/guardians/me')[0], expired());
+  await answer(callsTo('/api/auth/refresh')[0], ok(tokens(2)));
+  const loggedOut = auth.logout();
+  await settle();
+  expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+
+  device.finish(true);
+
+  expect(await loggedOut).toBe(true);
+  expect(callOrder(SecureStore.deleteItemAsync)[0]).toBeGreaterThan(
+    callOrder(SecureStore.setItemAsync)[0],
+  );
+  expect(device.stored).toBeNull();
+  expect(logoutBody()).toEqual([{ refreshToken: 'fixture-refresh-2' }]);
+});
+
+test('갱신이 통신 실패로 끝나면 로그아웃은 기존 refresh로 서버 로그아웃을 보낸다', async () => {
+  const auth = signedIn();
+  void getMe(auth);
+  await settle();
+  await answer(pending('/api/guardians/me')[0], expired());
+  const loggedOut = auth.logout();
+  await settle();
+
+  await answer(callsTo('/api/auth/refresh')[0], 'network-error');
+
+  expect(await loggedOut).toBe(true);
+  expect(logoutBody()).toEqual([{ refreshToken: 'fixture-refresh-1' }]);
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+});
+
+test('로그아웃 중 만료된 보호 요청은 새 갱신을 시작하지 않고 새 보호 요청은 보내지 않는다', async () => {
+  let finishDelete!: () => void;
+  jest.mocked(SecureStore.deleteItemAsync).mockReturnValueOnce(
+    new Promise<void>((done) => {
+      finishDelete = done;
+    }),
+  );
+  const auth = signedIn();
+  const sentBefore = getMe(auth);
+  await settle();
+  const loggedOut = auth.logout();
+  await settle();
+
+  await answer(pending('/api/guardians/me')[0], expired());
+  expect(await sentBefore).toEqual({ kind: 'session-ended' });
+  expect(await getMe(auth)).toEqual({ kind: 'session-ended' });
+
+  finishDelete();
+  expect(await loggedOut).toBe(true);
+  expect(callsTo('/api/auth/refresh')).toHaveLength(0);
+  expect(callsTo('/api/guardians/me')).toHaveLength(1);
+});
+
+test('로그아웃이 기다리던 갱신이 거부로 끝나면 서버 로그아웃 없이 로그아웃이 끝나고 종료 안내가 없다', async () => {
+  const auth = signedIn();
+  void getMe(auth);
+  await settle();
+  await answer(pending('/api/guardians/me')[0], expired());
+  const loggedOut = auth.logout();
+  await settle();
+
+  await answer(
+    callsTo('/api/auth/refresh')[0],
+    problem(401, 'AUTH_REFRESH_INVALID'),
+  );
+
+  expect(await loggedOut).toBe(true);
+  expect(callsTo('/api/auth/logout')).toHaveLength(0);
+  expect(auth.getEndedBy()).toBeUndefined();
+  expect(auth.getSession()).toBeNull();
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+});
+
+// 갱신 요청 하나와 같은 토큰의 다른 요청 하나를 만든다. 갱신의 새 refresh 저장은 붙잡아 둔다.
+async function renewalStoringWhileRestricted() {
+  const device = holdStore();
+  const auth = signedIn();
+  const renewed = getMe(auth);
+  void getMe(auth);
+  await settle();
+  const [renewedCall, otherCall] = pending('/api/guardians/me');
+  await answer(renewedCall, expired());
+  await answer(callsTo('/api/auth/refresh')[0], ok(tokens(2)));
+  await answer(otherCall, problem(403, 'ACCOUNT_RESTRICTED'));
+  expect(auth.getSession()).toBeNull();
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+  return { auth, device, renewed };
+}
+
+test('갱신한 토큰을 저장하는 중 다른 요청의 거부로 세션이 끝나면 저장 뒤 기기 토큰을 다시 지운다', async () => {
+  const { device, renewed } = await renewalStoringWhileRestricted();
+
+  device.finish(true);
+
+  expect(await renewed).toEqual({ kind: 'session-ended' });
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(2);
+  expect(device.stored).toBeNull();
+  expect(callsTo('/api/auth/logout')).toHaveLength(0);
+});
+
+test('갱신한 토큰을 저장하는 중 거부로 세션이 끝나고 새로 로그인한 뒤 이전 저장이 실패해도 새 로그인 토큰을 지우지 않는다', async () => {
+  const { auth, device, renewed } = await renewalStoringWhileRestricted();
+  // 새 로그인은 저장을 마친 뒤 세션을 시작한다.
+  device.stored = 'fixture-refresh-3';
+  auth.start({ ...tokens(3), guardian });
+
+  device.finish(false);
+
+  expect(await renewed).toEqual({ kind: 'session-ended' });
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+  expect(device.stored).toBe('fixture-refresh-3');
+  expect(auth.getSession()?.refreshToken).toBe('fixture-refresh-3');
+  expect(auth.getEndedBy()).toBeUndefined();
+});
+
+// 서버 계약 concurrent401Handling: 원 요청마다 갱신 한 번·재시도 한 번
+test('갱신이 통신 실패로 끝난 뒤 늦게 온 만료 응답은 갱신을 한 번 더 보낸다', async () => {
+  const auth = signedIn();
+  const first = getMe(auth);
+  const late = getMe(auth);
+  await settle();
+  const [firstCall, lateCall] = pending('/api/guardians/me');
+  await answer(firstCall, expired());
+  await answer(callsTo('/api/auth/refresh')[0], 'network-error');
+  expect((await first).kind).toBe('network-error');
+
+  await answer(lateCall, expired());
+
+  expect(callsTo('/api/auth/refresh').map((call) => call.body)).toEqual([
+    { refreshToken: 'fixture-refresh-1' },
+    { refreshToken: 'fixture-refresh-1' },
+  ]);
+  await answer(callsTo('/api/auth/refresh')[1], ok(tokens(2)));
+  const retry = pending('/api/guardians/me')[0];
+  expect(retry.authorization).toBe('Bearer fixture-access-2');
+  await answer(retry, ok(guardian));
+  expect((await late).kind).toBe('success');
+});
+
+test('기기 토큰 삭제에 실패해 로그아웃이 안 되면 이후 보호 요청은 그대로 보낸다', async () => {
+  jest
+    .mocked(SecureStore.deleteItemAsync)
+    .mockRejectedValueOnce(new Error('keychain unavailable'));
+  const auth = signedIn();
+  expect(await auth.logout()).toBe(false);
+
+  const result = getMe(auth);
+  await settle();
+  await answer(pending('/api/guardians/me')[0], ok(guardian));
+
+  expect((await result).kind).toBe('success');
 });

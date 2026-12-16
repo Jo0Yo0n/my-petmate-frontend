@@ -340,21 +340,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   // 기기 로그아웃 완료 여부를 반환한다. 서버 폐기 결과는 반영하지 않는다.
-  async function logout() {
-    const generation = auth.getGeneration();
-    // 진행 중 갱신을 기다려 최신 refresh를 쓰는 처리(D3)는 6c에서 연결한다.
-    const refreshToken = auth.getSession()?.refreshToken;
-    if (refreshToken) {
-      // 결과를 쓰지 않으므로 기다리지 않는다.
-      apiRequest('/api/auth/logout', {
-        method: 'POST',
-        json: { refreshToken },
-      }).catch(() => {});
-    }
-    // 삭제에 실패하면 토큰이 기기에 남아 재시작 때 복원되므로 세션을 유지한다.
-    if (!(await discardRefreshToken())) return false;
-    auth.end(generation);
-    return true;
+  function logout() {
+    return auth.logout();
   }
 
   return (
