@@ -1,51 +1,47 @@
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { DesignIcon } from './DesignIcon';
-import { SignupRegionPicker } from './SignupRegionPicker';
+import { SignupRegionPicker, type SelectedRegion } from './SignupRegionPicker';
 import { TimeRangeInput } from './TimeRangeInput';
+import { addSlots, DAY_NAMES, groupSlots, type TimeSlot } from '../signup/time';
 
-const days = ['월', '화', '수', '목', '금', '토', '일'];
-type Slot = { days: number[]; start: string; end: string };
-const minutes = (time: string) =>
-  /^([01]\d|2[0-3]):[0-5]\d$/.test(time)
-    ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
-    : NaN;
+export type Activity = { regions: SelectedRegion[]; slots: TimeSlot[] };
 
-export function SignupActivityFields() {
+type SignupActivityFieldsProps = {
+  value: Activity;
+  onChange: (value: Activity) => void;
+  errors?: { regions?: string; slots?: string };
+};
+
+export function SignupActivityFields({
+  value,
+  onChange,
+  errors,
+}: SignupActivityFieldsProps) {
   const [selectedDays, setSelectedDays] = useState<number[]>([]);
   const [start, setStart] = useState('09:00');
   const [end, setEnd] = useState('12:00');
-  const [slots, setSlots] = useState<Slot[]>([]);
+  const rows = groupSlots(value.slots);
   function addTime() {
-    const from = minutes(start),
-      to = minutes(end);
-    const error = !selectedDays.length
-      ? '요일을 하나 이상 선택해 주세요.'
-      : !Number.isFinite(from) || !Number.isFinite(to)
-        ? '시간을 HH:mm 형식으로 입력해 주세요.'
-        : from >= to
-          ? '종료 시간은 시작 시간보다 늦어야 해요.'
-          : slots.some(
-                (slot) =>
-                  slot.days.some((day) => selectedDays.includes(day)) &&
-                  from < minutes(slot.end) &&
-                  to > minutes(slot.start),
-              )
-            ? '같은 요일의 시간이 겹치지 않게 설정해 주세요.'
-            : '';
-    if (error) return Alert.alert('활동 시간을 확인해 주세요', error);
-    setSlots([...slots, { days: [...selectedDays].sort(), start, end }]);
+    const added = addSlots(value.slots, selectedDays, start, end);
+    if ('error' in added)
+      return Alert.alert('활동 시간을 확인해 주세요', added.error);
+    onChange({ ...value, slots: added.slots });
     setSelectedDays([]);
     setStart('09:00');
     setEnd('12:00');
   }
   return (
     <View style={styles.activity}>
-      <SignupRegionPicker />
+      <SignupRegionPicker
+        value={value.regions}
+        onChange={(regions) => onChange({ ...value, regions })}
+        error={errors?.regions}
+      />
       <View style={styles.editor}>
         <Text style={styles.legend}>활동 가능한 시간</Text>
         <View style={styles.days}>
-          {days.map((day, index) => (
+          {DAY_NAMES.map((day, index) => (
             <Pressable
               key={day}
               accessibilityRole="checkbox"
@@ -85,28 +81,37 @@ export function SignupActivityFields() {
           </Pressable>
         </View>
       </View>
-      {slots.length ? (
+      {rows.length ? (
         <View style={styles.slotList}>
-          {slots.map((slot, index) => (
+          {rows.map((row, index) => (
             <View
-              key={`${slot.days}-${slot.start}-${slot.end}`}
+              key={`${row.start}-${row.end}`}
               style={[
                 styles.slot,
-                index === slots.length - 1 && styles.lastSlot,
+                index === rows.length - 1 && styles.lastSlot,
               ]}
             >
               <View style={styles.slotCopy}>
                 <Text style={styles.slotDays}>
-                  {slot.days.map((day) => days[day]).join(' · ')}
+                  {row.days.map((day) => DAY_NAMES[day]).join(' · ')}
                 </Text>
                 <Text style={styles.hours}>
-                  {slot.start}–{slot.end}
+                  {row.start}–{row.end}
                 </Text>
               </View>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${slot.start} ${slot.end} 시간 삭제`}
-                onPress={() => setSlots(slots.filter((_, i) => i !== index))}
+                accessibilityLabel={`${row.start} ${row.end} 시간 삭제`}
+                onPress={() =>
+                  onChange({
+                    ...value,
+                    slots: value.slots.filter(
+                      (slot) =>
+                        slot.startTime !== row.start ||
+                        slot.endTime !== row.end,
+                    ),
+                  })
+                }
                 style={styles.remove}
               >
                 <DesignIcon name="x" size={16} />
@@ -115,12 +120,18 @@ export function SignupActivityFields() {
           ))}
         </View>
       ) : null}
+      {errors?.slots ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {errors.slots}
+        </Text>
+      ) : null}
     </View>
   );
 }
 const styles = StyleSheet.create({
   activity: { marginTop: 28, marginBottom: 28 },
   hint: { color: '#6C6457', fontSize: 13, lineHeight: 21 },
+  error: { color: '#B42318', fontSize: 13, lineHeight: 21 },
   legend: { color: '#332E24', fontSize: 18, fontWeight: '700', lineHeight: 25 },
   selected: { backgroundColor: '#F7EDD0', borderColor: '#8D6B24' },
   buttonText: { color: '#332E24', fontSize: 14, fontWeight: '600' },

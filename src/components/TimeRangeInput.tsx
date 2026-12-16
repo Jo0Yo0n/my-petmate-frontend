@@ -1,14 +1,8 @@
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { clock, minutes } from '../signup/time';
 
 const minutesPerDay = 24 * 60;
-
-const minutes = (time: string) =>
-  /^([01]\d|2[0-3]):[0-5]\d$/.test(time)
-    ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
-    : NaN;
-const clock = (value: number) =>
-  `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
 
 type TimeRangeInputProps = {
   start: string;
@@ -31,15 +25,11 @@ export function TimeRangeInput({
   // Both drag and accessibility actions use the same bounds. Direct input
   // can temporarily be invalid; addTime remains responsible for validation.
   function updateTime(key: 'start' | 'end', value: number) {
-    const bounded = Math.max(
-      0,
-      Math.min(
-        1430,
-        key === 'start'
-          ? Math.min(value, endMinute - 10)
-          : Math.max(value, startMinute + 10),
-      ),
-    );
+    // 24:00은 종료 시간에만 쓸 수 있다.
+    const bounded =
+      key === 'start'
+        ? Math.max(0, Math.min(minutesPerDay - 10, value, endMinute - 10))
+        : Math.min(minutesPerDay, Math.max(value, startMinute + 10));
     if (key === 'start') onStartChange(clock(bounded));
     else onEndChange(clock(bounded));
   }
@@ -110,7 +100,7 @@ export function TimeRangeInput({
             }
             accessibilityValue={{
               min: 0,
-              max: 1439,
+              max: minutesPerDay,
               now: key === 'start' ? startMinute : endMinute,
               text: key === 'start' ? start : end,
             }}

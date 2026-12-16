@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -10,44 +10,85 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DesignIcon } from './DesignIcon';
 
-// The preview catalogue remains local until the public region API is connected.
-const localities = ['망원동', '연남동', '합정동', '서교동'];
-export function SignupRegionPicker() {
+import { fetchRegions, type Region } from '../api/regions';
+
+// path는 시·도부터 읍·면·동까지의 이름이다.
+export type SelectedRegion = { id: string; path: string[] };
+
+type SignupRegionPickerProps = {
+  value: SelectedRegion[];
+  onChange: (value: SelectedRegion[]) => void;
+  error?: string;
+};
+
+const levels = ['시·도', '시·군·구', '읍·면·동'];
+
+export function SignupRegionPicker({
+  value,
+  onChange,
+  error,
+}: SignupRegionPickerProps) {
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
-  const [step, setStep] = useState(0);
-  const [regions, setRegions] = useState<string[]>([]);
-  const [draft, setDraft] = useState<string[]>([]);
-  const [error, setError] = useState('');
-  const options =
-    step === 0 ? ['서울특별시'] : step === 1 ? ['마포구'] : localities;
-  function choose(name: string) {
-    if (step < 2) {
-      setStep(step + 1);
+  const [trail, setTrail] = useState<Region[]>([]);
+  const [draft, setDraft] = useState<SelectedRegion[]>([]);
+  const [limitError, setLimitError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [loaded, setLoaded] = useState<{ key: string; regions?: Region[] }>();
+  const step = trail.length;
+  const parentId = trail[step - 1]?.id;
+  const key = `${parentId ?? ''}#${attempt}`;
+  // 지금 요청의 응답이 아니면 불러오는 중이다. regions가 없으면 실패다.
+  const current = loaded?.key === key ? loaded : undefined;
+
+  useEffect(() => {
+    if (!open) return;
+    const request = new AbortController();
+    fetchRegions(parentId, request.signal)
+      .catch(() => undefined)
+      .then((regions) => {
+        if (!request.signal.aborted) setLoaded({ key, regions });
+      });
+    return () => request.abort();
+  }, [open, parentId, key]);
+
+  function choose(region: Region) {
+    if (region.level !== 'umd') {
+      setTrail([...trail, region]);
       return;
     }
-    if (draft.includes(name)) {
-      setDraft(draft.filter((item) => item !== name));
-      setError('');
+    if (draft.some((item) => item.id === region.id)) {
+      setDraft(draft.filter((item) => item.id !== region.id));
+      setLimitError('');
     } else if (draft.length < 3) {
-      setDraft([...draft, name]);
-      setError('');
+      const path = [...trail.map((parent) => parent.name), region.name];
+      setDraft([...draft, { id: region.id, path }]);
+      setLimitError('');
     } else
-      setError('최대 3곳까지 선택할 수 있어요. 선택한 동네를 해제해 주세요.');
+      setLimitError(
+        '최대 3곳까지 선택할 수 있어요. 선택한 동네를 해제해 주세요.',
+      );
+  }
+  // 다른 시·군·구에 같은 이름의 동이 있으면 전체 경로를 보여 준다.
+  function chipText({ path }: SelectedRegion) {
+    const name = path[path.length - 1];
+    const same = value.filter((item) => item.path.at(-1) === name);
+    return same.length > 1 ? path.join(' ') : name;
   }
   return (
     <View>
       <View style={styles.heading}>
         <Text style={styles.label}>주 활동 지역</Text>
-        <Text style={styles.count}>{regions.length}/3</Text>
+        <Text style={styles.count}>{value.length}/3</Text>
       </View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="산책 지역 선택"
         onPress={() => {
-          setDraft([...regions]);
-          setStep(0);
-          setError('');
+          setDraft(value);
+          setTrail([]);
+          setLimitError('');
+          setAttempt(attempt + 1);
           setOpen(true);
         }}
         style={styles.trigger}
@@ -62,14 +103,14 @@ export function SignupRegionPicker() {
         <DesignIcon name="caret-right" size={20} color="#6C6457" />
       </Pressable>
       <View style={styles.chips}>
-        {regions.map((name) => (
-          <View key={name} style={styles.chip}>
-            <Text style={styles.chipText}>{name}</Text>
+        {value.map((region) => (
+          <View key={region.id} style={styles.chip}>
+            <Text style={styles.chipText}>{chipText(region)}</Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`${name} 삭제`}
+              accessibilityLabel={`${chipText(region)} 삭제`}
               onPress={() =>
-                setRegions(regions.filter((region) => region !== name))
+                onChange(value.filter((item) => item.id !== region.id))
               }
               style={styles.remove}
             >
@@ -81,6 +122,11 @@ export function SignupRegionPicker() {
       <Text style={styles.help}>
         한 곳 이상, 최대 3곳까지 선택할 수 있어요.
       </Text>
+      {error ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {error}
+        </Text>
+      ) : null}
       <Modal
         visible={open}
         transparent
@@ -119,13 +165,13 @@ export function SignupRegionPicker() {
               자주 걷는 동네를 최대 3곳 선택해 주세요.
             </Text>
             <View style={styles.steps}>
-              {['시·도', '시·군·구', '읍·면·동'].map((name, index) => (
+              {levels.map((name, index) => (
                 <Pressable
                   key={name}
                   accessibilityRole="button"
                   accessibilityLabel={`${name} 단계`}
                   disabled={index > step}
-                  onPress={() => setStep(index)}
+                  onPress={() => setTrail(trail.slice(0, index))}
                   style={[styles.step, index === step && styles.currentStep]}
                 >
                   <Text
@@ -134,58 +180,73 @@ export function SignupRegionPicker() {
                       index === step && styles.currentStepText,
                     ]}
                   >
-                    {index < step
-                      ? index === 0
-                        ? '서울특별시'
-                        : '마포구'
-                      : name}
+                    {trail[index]?.name ?? name}
                   </Text>
                 </Pressable>
               ))}
             </View>
             <ScrollView
+              // 단계가 바뀌면 이전 목록의 스크롤 위치를 버린다.
+              key={step}
               style={styles.options}
               contentContainerStyle={styles.optionContent}
             >
-              {options.map((name) => {
-                const selected = step === 2 && draft.includes(name);
-                return (
+              {!current ? (
+                <Text style={styles.hint}>지역을 불러오고 있어요.</Text>
+              ) : !current.regions ? (
+                <View>
+                  <Text accessibilityRole="alert" style={styles.error}>
+                    지역을 불러오지 못했어요.
+                  </Text>
                   <Pressable
-                    key={name}
-                    accessibilityRole={step === 2 ? 'checkbox' : 'button'}
-                    accessibilityLabel={name}
-                    accessibilityState={{
-                      checked: step === 2 ? selected : undefined,
-                    }}
-                    onPress={() => choose(name)}
-                    style={[styles.option, selected && styles.selected]}
+                    accessibilityRole="button"
+                    accessibilityLabel="다시 시도"
+                    onPress={() => setAttempt(attempt + 1)}
+                    style={styles.option}
                   >
-                    <Text
-                      style={[
-                        styles.optionText,
-                        selected && styles.selectedText,
-                      ]}
-                    >
-                      {name}
-                    </Text>
-                    <DesignIcon
-                      name={step === 2 ? 'check' : 'caret-right'}
-                      size={20}
-                      color={
-                        selected
-                          ? '#8D6B24'
-                          : step === 2
-                            ? '#C9C1B0'
-                            : '#6C6457'
-                      }
-                    />
+                    <Text style={styles.optionText}>다시 시도</Text>
                   </Pressable>
-                );
-              })}
+                </View>
+              ) : !current.regions.length ? (
+                <Text style={styles.hint}>선택할 수 있는 지역이 없어요.</Text>
+              ) : (
+                current.regions.map((region) => {
+                  const leaf = region.level === 'umd';
+                  const selected = draft.some((item) => item.id === region.id);
+                  return (
+                    <Pressable
+                      key={region.id}
+                      accessibilityRole={leaf ? 'checkbox' : 'button'}
+                      accessibilityLabel={region.name}
+                      accessibilityState={{
+                        checked: leaf ? selected : undefined,
+                      }}
+                      onPress={() => choose(region)}
+                      style={[styles.option, selected && styles.selected]}
+                    >
+                      <Text
+                        style={[
+                          styles.optionText,
+                          selected && styles.selectedText,
+                        ]}
+                      >
+                        {region.name}
+                      </Text>
+                      <DesignIcon
+                        name={leaf ? 'check' : 'caret-right'}
+                        size={20}
+                        color={
+                          selected ? '#8D6B24' : leaf ? '#C9C1B0' : '#6C6457'
+                        }
+                      />
+                    </Pressable>
+                  );
+                })
+              )}
             </ScrollView>
-            {error ? (
+            {limitError ? (
               <Text accessibilityRole="alert" style={styles.error}>
-                {error}
+                {limitError}
               </Text>
             ) : null}
             <Pressable
@@ -193,7 +254,7 @@ export function SignupRegionPicker() {
               accessibilityLabel="지역 선택 완료"
               disabled={!draft.length}
               onPress={() => {
-                setRegions([...draft]);
+                onChange(draft);
                 setOpen(false);
               }}
               style={[styles.confirm, !draft.length && styles.disabled]}
