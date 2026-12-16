@@ -231,6 +231,8 @@ export default function SignupScreen() {
         [{ text: '확인', onPress: goToLogin }],
       );
     if (outcome.kind === 'failed') Alert.alert('회원가입 실패', fallback);
+    if (outcome.kind === 'invalid-request')
+      Alert.alert('회원가입 실패', '앱 문제로 가입할 수 없어요.');
   }
 
   const paused = discoveryStatus === 'paused';

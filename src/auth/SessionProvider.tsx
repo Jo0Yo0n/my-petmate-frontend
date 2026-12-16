@@ -37,6 +37,8 @@ export type SignupOutcome =
   // 계정이 만들어졌는지 알 수 없다. 같은 요청을 자동으로 다시 보내지 않는다.
   | { kind: 'unclear' }
   | { kind: 'rejected'; fieldErrors: FieldError[] }
+  // 고칠 입력을 알 수 없는 400. 같은 요청을 다시 보내도 실패한다.
+  | { kind: 'invalid-request' }
   | { kind: 'failed' };
 
 type RestoreStep =
@@ -324,6 +326,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       await writeRefreshToken(refreshToken);
     } catch {
+      // 기기에 저장하지 못한 토큰이 서버에 남지 않게 폐기를 요청한다.
+      // 결과는 기다리지 않는다. 실패하면 서버 만료까지 남는다.
+      apiRequest('/api/auth/logout', {
+        method: 'POST',
+        json: { refreshToken },
+      }).catch(() => {});
       return false;
     }
 
@@ -353,10 +361,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const conflict = signupConflicts.get(problemKey(result) ?? '');
     if (conflict) return { kind: 'rejected', fieldErrors: [conflict] };
     const { error } = result;
-    if (error.status === 400 && error.kind === 'problem' && error.fieldErrors) {
-      return { kind: 'rejected', fieldErrors: error.fieldErrors };
-    }
-    return { kind: 'failed' };
+    if (error.status !== 400) return { kind: 'failed' };
+    return error.kind === 'problem' && error.fieldErrors?.length
+      ? { kind: 'rejected', fieldErrors: error.fieldErrors }
+      : { kind: 'invalid-request' };
   }
 
   async function login(credentials: LoginRequest, signal: AbortSignal) {

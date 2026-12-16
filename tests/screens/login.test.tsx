@@ -224,7 +224,7 @@ test('로그인 성공 시 refresh token만 저장하고 저장이 끝난 뒤 �
 });
 
 test('refresh token 저장에 실패하면 보호 화면에 진입하지 않고 재로그인을 안내한다', async () => {
-  mockLoginFetch().mockResolvedValueOnce(
+  const fetchMock = mockLoginFetch().mockResolvedValueOnce(
     new Response(JSON.stringify(loginResponse)),
   );
   jest
@@ -234,6 +234,11 @@ test('refresh token 저장에 실패하면 보호 화면에 진입하지 않고 
   loginForm();
   await act(async () => press('로그인'));
 
+  // 저장하지 못한 토큰은 서버 폐기를 요청한다.
+  expect(fetchMock).toHaveBeenLastCalledWith(
+    'http://localhost:8080/api/auth/logout',
+    expect.objectContaining({ body: '{"refreshToken":"fixture-refresh"}' }),
+  );
   expect(alert).toHaveBeenCalledTimes(1);
   const [title, message] = alert.mock.calls[0];
   expect(title).toBe('로그인 실패');

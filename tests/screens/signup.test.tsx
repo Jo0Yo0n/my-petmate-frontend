@@ -442,9 +442,16 @@ test('토큰을 저장하지 못하면 계정 생성을 알리고 로그인으�
   jest
     .mocked(SecureStore.setItemAsync)
     .mockRejectedValueOnce(new Error('keychain'));
-  mockSignupFetch(created);
+  const fetchMock = mockSignupFetch(created);
   await fillForm();
   await submit();
+  expect(fetchMock).toHaveBeenCalledWith(
+    'http://localhost:8080/api/auth/logout',
+    expect.objectContaining({
+      method: 'POST',
+      body: '{"refreshToken":"fixture-refresh"}',
+    }),
+  );
   expect(alert).toHaveBeenCalledWith(
     '가입 완료',
     '계정은 만들어졌어요. 로그인해 주세요.',
@@ -454,6 +461,23 @@ test('토큰을 저장하지 못하면 계정 생성을 알리고 로그인으�
   pressAlertButton(alert);
   expect(router.back).toHaveBeenCalledTimes(1);
 });
+
+test.each([
+  ['MALFORMED_REQUEST', undefined],
+  ['VALIDATION_FAILED', []],
+])(
+  '400 %s에 고칠 입력이 없으면 다시 시도를 권하지 않는다',
+  async (code, fieldErrors) => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockSignupFetch(() => problem(400, code, fieldErrors));
+    await fillForm();
+    await submit();
+    expect(alert).toHaveBeenCalledWith(
+      '회원가입 실패',
+      '앱 문제로 가입할 수 없어요.',
+    );
+  },
+);
 
 test('서버 오류면 잠시 후 재시도를 안내한다', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
