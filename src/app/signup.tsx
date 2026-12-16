@@ -233,6 +233,10 @@ export default function SignupScreen() {
     if (outcome.kind === 'failed') Alert.alert('회원가입 실패', fallback);
   }
 
+  const paused = discoveryStatus === 'paused';
+  const mismatch =
+    password !== confirmation ? '비밀번호가 일치하지 않아요.' : undefined;
+
   async function submit() {
     if (pending.current) return;
     const next: Errors = {
@@ -241,9 +245,7 @@ export default function SignupScreen() {
       password: validateSignupPassword(password),
       confirmation: !confirmation
         ? '비밀번호를 한 번 더 입력해 주세요.'
-        : password !== confirmation
-          ? '비밀번호가 일치하지 않아요.'
-          : undefined,
+        : mismatch,
       profileType: profileType ? undefined : '보호자 유형을 선택해 주세요.',
       gender:
         profileType === 'individual' && !gender
@@ -252,12 +254,14 @@ export default function SignupScreen() {
       discoveryStatus: discoveryStatus
         ? undefined
         : '메이트 찾기 상태를 선택해 주세요.',
-      regions: activity.regions.length
-        ? undefined
-        : '활동 지역을 1곳 이상 선택해 주세요.',
-      slots: activity.slots.length
-        ? undefined
-        : '활동 가능한 시간을 1개 이상 추가해 주세요.',
+      regions:
+        paused || activity.regions.length
+          ? undefined
+          : '활동 지역을 1곳 이상 선택해 주세요.',
+      slots:
+        paused || activity.slots.length
+          ? undefined
+          : '활동 가능한 시간을 1개 이상 추가해 주세요.',
     };
     setErrors(next);
     if (Object.values(next).some(Boolean)) return;
@@ -268,8 +272,11 @@ export default function SignupScreen() {
       email: normalizeEmail(email),
       password,
       discoveryStatus,
-      activityRegionIds: activity.regions.map((region) => region.id),
-      availableTimeSlots: activity.slots,
+      // 쉬는 중이면 화면에 없는 지역·시간을 보내지 않는다. 서버는 생략을 허용한다.
+      ...(!paused && {
+        activityRegionIds: activity.regions.map((region) => region.id),
+        availableTimeSlots: activity.slots,
+      }),
     };
     let body: SignupRequest;
     if (profileType === 'individual') {
@@ -379,7 +386,8 @@ export default function SignupScreen() {
             secureTextEntry
             maxLength={72}
             placeholder="비밀번호를 한 번 더 입력해 주세요"
-            error={errors.confirmation}
+            // 입력하는 동안 바로 비교한다. 비어 있으면 제출 때의 안내를 보여 준다.
+            error={confirmation ? mismatch : errors.confirmation}
             returnKeyType="done"
             onSubmitEditing={submit}
           />
@@ -444,16 +452,20 @@ export default function SignupScreen() {
               대화·약속을 이어갈 수 있어요.
             </Text>
           </View>
-          <Section
-            number="04"
-            title="활동 지역과 시간"
-            description="자주 걷는 동네와 편한 시간으로 산책 친구를 찾아요."
-          />
-          <SignupActivityFields
-            value={activity}
-            onChange={setActivity}
-            errors={{ regions: errors.regions, slots: errors.slots }}
-          />
+          {!paused && (
+            <>
+              <Section
+                number="04"
+                title="활동 지역과 시간"
+                description="자주 걷는 동네와 편한 시간으로 산책 친구를 찾아요."
+              />
+              <SignupActivityFields
+                value={activity}
+                onChange={setActivity}
+                errors={{ regions: errors.regions, slots: errors.slots }}
+              />
+            </>
+          )}
           <PrimaryButton
             label="회원가입"
             onPress={submit}

@@ -64,6 +64,30 @@ test('필수 입력 오류와 개인 성별을 조건부로 표시한다', () =>
   ).toHaveLength(0);
 });
 
+test('비밀번호 확인을 입력하는 동안 불일치를 바로 알린다', () => {
+  mount(<SignupScreen />);
+  const message = '비밀번호가 일치하지 않아요.';
+  input('비밀번호', 'Pass123!');
+  input('비밀번호 확인', 'Pass');
+  expect(text()).toContain(message);
+  input('비밀번호 확인', 'Pass123!');
+  expect(text()).not.toContain(message);
+  input('비밀번호', 'Pass123!!');
+  expect(text()).toContain(message);
+});
+
+test('쉬는 중을 고르면 지역·시간 입력을 숨긴다', () => {
+  mount(<SignupScreen />);
+  expect(count('산책 지역 선택')).toBeGreaterThan(0);
+  press('쉬는 중');
+  expect(count('산책 지역 선택')).toBe(0);
+  expect(count('월요일')).toBe(0);
+  press('회원가입');
+  expect(text()).not.toContain('활동 지역을 1곳 이상 선택해 주세요.');
+  press('찾는 중');
+  expect(count('산책 지역 선택')).toBeGreaterThan(0);
+});
+
 test('비밀번호 원문이 다르면 키보드 제출도 요청하지 않는다', async () => {
   const fetchMock = mockSignupFetch(() => created());
   await fillForm();
@@ -247,7 +271,7 @@ function mockSignupFetch(respond: () => Response | Promise<Response>) {
 const signupCalls = (spy: ReturnType<typeof mockRegionFetch>) =>
   spy.mock.calls.filter(([url]) => String(url).endsWith('/api/auth/signup'));
 
-async function fillForm(profile = '가족') {
+async function fillForm(profile = '가족', status = '찾는 중') {
   mount(<SignupScreen />);
   input('닉네임', '산책 친구');
   input('이메일', ' MATE@Example.com ');
@@ -255,7 +279,8 @@ async function fillForm(profile = '가족') {
   input('비밀번호 확인', 'Pass123!');
   press(profile);
   if (profile === '개인') press('여성');
-  press('쉬는 중');
+  press(status);
+  if (status === '쉬는 중') return;
   await choose('산책 지역 선택', '서울특별시', '마포구', '망원동');
   press('지역 선택 완료');
   press('월요일');
@@ -293,7 +318,7 @@ test.each([
     password: 'Pass123!',
     profileType,
     ...(gender && { gender }),
-    discoveryStatus: 'paused',
+    discoveryStatus: 'searching',
     activityRegionIds: ['망원동'],
     availableTimeSlots: [
       { dayOfWeek: 'mon', startTime: '09:00', endTime: '12:00' },
@@ -307,6 +332,18 @@ test.each([
   expect(jest.mocked(Redirect).mock.calls.at(-1)![0]).toEqual({
     href: '/profile',
   });
+});
+
+test('지역·시간을 고른 뒤 쉬는 중으로 바꾸면 보내지 않는다', async () => {
+  const fetchMock = mockSignupFetch(created);
+  await fillForm();
+  press('쉬는 중');
+  await submit();
+  const [, init] = signupCalls(fetchMock)[0];
+  const body = JSON.parse(String(init!.body));
+  expect(body.discoveryStatus).toBe('paused');
+  expect(body).not.toHaveProperty('activityRegionIds');
+  expect(body).not.toHaveProperty('availableTimeSlots');
 });
 
 test('지역과 시간이 없거나 입력 규칙에 어긋나면 요청하지 않는다', async () => {
