@@ -1,5 +1,6 @@
 import { expect, jest, test } from '@jest/globals';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
+import * as SecureStore from 'expo-secure-store';
 import { act } from 'react-test-renderer';
 import { Alert, Modal, TextInput } from 'react-native';
 import SignupScreen from '../../src/app/signup';
@@ -8,6 +9,7 @@ import { Spinner } from '../../src/components/Spinner';
 import {
   flush,
   input,
+  loginResponse,
   mockRegionFetch,
   mount,
   press,
@@ -62,31 +64,42 @@ test('필수 입력 오류와 개인 성별을 조건부로 표시한다', () =>
   ).toHaveLength(0);
 });
 
-test('비밀번호 원문을 비교하고 버튼과 키보드가 같은 검증을 사용한다', () => {
-  jest.useFakeTimers();
-  const alert = jest.spyOn(Alert, 'alert');
+test('비밀번호 확인을 입력하는 동안 불일치를 바로 알린다', () => {
   mount(<SignupScreen />);
-  input('닉네임', '산책친구');
-  input('이메일', 'mate@example.com');
-  input('비밀번호', 'Pass123! ');
+  const message = '비밀번호가 일치하지 않아요.';
+  input('비밀번호', 'Pass123!');
+  input('비밀번호 확인', 'Pass');
+  expect(text()).toContain(message);
   input('비밀번호 확인', 'Pass123!');
-  press('가족');
+  expect(text()).not.toContain(message);
+  input('비밀번호', 'Pass123!!');
+  expect(text()).toContain(message);
+});
+
+test('쉬는 중을 고르면 지역·시간 입력을 숨긴다', () => {
+  mount(<SignupScreen />);
+  expect(count('산책 지역 선택')).toBeGreaterThan(0);
   press('쉬는 중');
+  expect(count('산책 지역 선택')).toBe(0);
+  expect(count('월요일')).toBe(0);
   press('회원가입');
-  expect(text()).toContain('비밀번호가 일치하지 않아요.');
-  expect(alert).not.toHaveBeenCalled();
-  input('비밀번호 확인', 'Pass123! ');
-  act(() =>
+  expect(text()).not.toContain('활동 지역을 1곳 이상 선택해 주세요.');
+  press('찾는 중');
+  expect(count('산책 지역 선택')).toBeGreaterThan(0);
+});
+
+test('비밀번호 원문이 다르면 키보드 제출도 요청하지 않는다', async () => {
+  const fetchMock = mockSignupFetch(() => created());
+  await fillForm();
+  input('비밀번호 확인', 'pass123!');
+  await act(async () =>
     screen.root
       .findAllByType(TextInput)
       .find((node) => node.props.accessibilityLabel === '비밀번호 확인')!
       .props.onSubmitEditing(),
   );
-  act(() => jest.advanceTimersByTime(800));
-  expect(alert).toHaveBeenCalledWith(
-    '회원가입 준비 중',
-    expect.stringContaining('아직 가입 요청은 전송되지 않아요'),
-  );
+  expect(text()).toContain('비밀번호가 일치하지 않아요.');
+  expect(signupCalls(fetchMock)).toHaveLength(0);
 });
 
 test('로그인에서 가입으로 이동하고 돌아오며 직접 진입에서도 로그인으로 이동한다', () => {
@@ -97,7 +110,7 @@ test('로그인에서 가입으로 이동하고 돌아오며 직접 진입에서
   mount(<SignupScreen />);
   press('로그인');
   expect(router.back).toHaveBeenCalledTimes(1);
-  jest.mocked(router.canGoBack).mockReturnValue(false);
+  jest.mocked(router.canGoBack).mockReturnValueOnce(false);
   press('← 로그인으로');
   expect(router.replace).toHaveBeenCalledWith('/login');
 });
@@ -219,61 +232,238 @@ test('요일별 시간이 21개를 넘으면 추가하지 않는다', () => {
   expect(count('05:00 06:00 시간 삭제')).toBe(0);
 });
 
-function fillSignupSubmissionForm() {
-  mount(<SignupScreen />);
-  input('이메일', 'mate@example.com');
-  input('비밀번호', 'Pass123!');
-  input('닉네임', '산책친구');
-  input('비밀번호 확인', 'Pass123!');
-  press('가족');
-  press('쉬는 중');
+const created = () =>
+  new Response(JSON.stringify(loginResponse), { status: 201 });
+
+function problem(status: number, code: string, fieldErrors?: object[]) {
+  const requestId = 'req-01ARZ3NDEKTSV4RRFFQ69G5FAV';
+  return new Response(
+    JSON.stringify({
+      type: 'urn:my-petmate:problem:fixture',
+      title: 'fixture',
+      detail: 'fixture',
+      instance: '/api/auth/signup',
+      status,
+      code,
+      requestId,
+      fieldErrors,
+    }),
+    {
+      status,
+      headers: {
+        'Content-Type': 'application/problem+json',
+        'My-Petmate-Request-Id': requestId,
+      },
+    },
+  );
 }
 
-test('회원가입 제출 중 공통 오버레이와 버튼 비활성을 표시하고 중복 제출을 막는다', () => {
-  jest.useFakeTimers();
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  fillSignupSubmissionForm();
-  const nativeModalCount = screen.root.findAllByType(Modal).length;
-  const button = () =>
-    screen.root.findAllByProps({ accessibilityLabel: '회원가입' })[0];
-  const keyboardSubmit = screen.root
-    .findAllByType(TextInput)
-    .find((node) => node.props.accessibilityLabel === '비밀번호 확인')!.props
-    .onSubmitEditing;
-  act(() => {
-    button().props.onPress();
-    keyboardSubmit();
-  });
-  expect(screen.root.findByType(Spinner).props.label).toBe('제출 중이에요');
-  expect(button().props.disabled).toBe(true);
-  expect(screen.root.findAllByType(Modal)).toHaveLength(nativeModalCount);
-  expect(
-    screen.root.findAllByProps({ accessibilityElementsHidden: true }).length,
-  ).toBeGreaterThan(0);
-  expect(alert).not.toHaveBeenCalled();
-  act(() => jest.advanceTimersByTime(800));
-  expect(screen.root.findAllByType(Spinner)).toHaveLength(0);
-  expect(button().props.disabled).toBe(false);
-  expect(alert).toHaveBeenCalledTimes(1);
-  expect(alert).toHaveBeenCalledWith(
-    '회원가입 준비 중',
-    expect.stringContaining('요청은 전송되지 않아요'),
+/** 지역 조회는 그대로 두고 가입 요청의 응답만 바꾼다. */
+function mockSignupFetch(respond: () => Response | Promise<Response>) {
+  const spy = mockRegionFetch();
+  const regions = spy.getMockImplementation()!;
+  spy.mockImplementation(async (url, init) =>
+    String(url).endsWith('/api/auth/signup') ? respond() : regions(url, init),
   );
-  expect(router.replace).not.toHaveBeenCalled();
-  act(() => keyboardSubmit());
-  expect(screen.root.findAllByType(Spinner)).toHaveLength(1);
-  act(() => jest.advanceTimersByTime(800));
-  expect(alert).toHaveBeenCalledTimes(2);
+  return spy;
+}
+
+const signupCalls = (spy: ReturnType<typeof mockRegionFetch>) =>
+  spy.mock.calls.filter(([url]) => String(url).endsWith('/api/auth/signup'));
+
+async function fillForm(profile = '가족', status = '찾는 중') {
+  mount(<SignupScreen />);
+  input('닉네임', '산책 친구');
+  input('이메일', ' MATE@Example.com ');
+  input('비밀번호', 'Pass123!');
+  input('비밀번호 확인', 'Pass123!');
+  press(profile);
+  if (profile === '개인') press('여성');
+  press(status);
+  if (status === '쉬는 중') return;
+  await choose('산책 지역 선택', '서울특별시', '마포구', '망원동');
+  press('지역 선택 완료');
+  press('월요일');
+  press('추가하기');
+}
+
+async function submit() {
+  press('회원가입');
+  await flush();
+}
+
+const passwords = () =>
+  screen.root
+    .findAllByType(TextInput)
+    .filter((node) => node.props.accessibilityLabel.startsWith('비밀번호'))
+    .map((node) => node.props.value);
+
+function pressAlertButton(alert: { mock: { calls: unknown[][] } }) {
+  const buttons = alert.mock.calls[0][2] as { onPress: () => void }[];
+  act(() => buttons[0].onPress());
+}
+
+test.each([
+  ['개인', 'individual', 'female'],
+  ['커플', 'couple', undefined],
+  ['가족', 'family', undefined],
+])('%s로 가입하면 계약대로 요청한다', async (label, profileType, gender) => {
+  const fetchMock = mockSignupFetch(created);
+  await fillForm(label);
+  await submit();
+  const [, init] = signupCalls(fetchMock)[0];
+  expect(JSON.parse(String(init!.body))).toEqual({
+    nickname: '산책 친구',
+    email: 'mate@example.com',
+    password: 'Pass123!',
+    profileType,
+    ...(gender && { gender }),
+    discoveryStatus: 'searching',
+    activityRegionIds: ['망원동'],
+    availableTimeSlots: [
+      { dayOfWeek: 'mon', startTime: '09:00', endTime: '12:00' },
+    ],
+  });
+  expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
+    expect.any(String),
+    'fixture-refresh',
+    expect.anything(),
+  );
+  expect(jest.mocked(Redirect).mock.calls.at(-1)![0]).toEqual({
+    href: '/profile',
+  });
 });
 
-test('회원가입 모의 제출 중 화면을 떠나면 늦은 안내를 표시하지 않는다', () => {
-  jest.useFakeTimers();
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  fillSignupSubmissionForm();
+test('지역·시간을 고른 뒤 쉬는 중으로 바꾸면 보내지 않는다', async () => {
+  const fetchMock = mockSignupFetch(created);
+  await fillForm();
+  press('쉬는 중');
+  await submit();
+  const [, init] = signupCalls(fetchMock)[0];
+  const body = JSON.parse(String(init!.body));
+  expect(body.discoveryStatus).toBe('paused');
+  expect(body).not.toHaveProperty('activityRegionIds');
+  expect(body).not.toHaveProperty('availableTimeSlots');
+});
+
+test('지역과 시간이 없거나 입력 규칙에 어긋나면 요청하지 않는다', async () => {
+  const fetchMock = mockSignupFetch(created);
+  mount(<SignupScreen />);
+  input('닉네임', ' 산책');
+  input('비밀번호', 'password');
   press('회원가입');
+  expect(text()).toContain('공백은 가운데에 한 칸씩만 돼요.');
+  expect(text()).toContain('비밀번호 조건을 확인해 주세요.');
+  expect(text()).toContain('활동 지역을 1곳 이상 선택해 주세요.');
+  expect(text()).toContain('활동 가능한 시간을 1개 이상 추가해 주세요.');
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test('가입 중에 다시 눌러도 요청은 한 번이다', async () => {
+  const fetchMock = mockSignupFetch(() => new Promise<Response>(() => {}));
+  await fillForm();
+  const button = () =>
+    screen.root.findAllByProps({ accessibilityLabel: '회원가입' })[0];
+  const press1 = button().props.onPress;
+  await act(async () => {
+    press1();
+    press1();
+  });
+  expect(signupCalls(fetchMock)).toHaveLength(1);
+  expect(button().props.disabled).toBe(true);
+  expect(screen.root.findByType(Spinner).props.label).toBe('제출 중이에요');
+});
+
+test('가입 중에 화면을 떠나면 늦은 응답으로 로그인하지 않는다', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  let resolve!: (response: Response) => void;
+  mockSignupFetch(
+    () =>
+      new Promise<Response>((done) => {
+        resolve = done;
+      }),
+  );
+  await fillForm();
+  await submit();
   act(() => screen.unmount());
-  act(() => jest.advanceTimersByTime(800));
+  resolve(created());
+  await flush();
+  expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
   expect(alert).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['EMAIL_ALREADY_EXISTS', '이미 가입된 이메일이에요.'],
+  ['NICKNAME_ALREADY_EXISTS', '이미 사용 중인 닉네임이에요.'],
+])('409 %s면 해당 입력에 알리고 비밀번호를 지운다', async (code, message) => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  mockSignupFetch(() => problem(409, code));
+  await fillForm();
+  await submit();
+  expect(text()).toContain(message);
+  expect(alert).toHaveBeenCalledWith('회원가입 실패', message);
+  expect(passwords()).toEqual(['', '']);
+});
+
+test('400 fieldErrors는 배열 필드 이름도 해당 입력에 연결한다', async () => {
+  jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  mockSignupFetch(() =>
+    problem(400, 'VALIDATION_FAILED', [
+      { field: 'activityRegionIds[0]', reason: '없는 지역이에요.' },
+      { field: 'availableTimeSlots[0].endTime', reason: '시간 오류예요.' },
+    ]),
+  );
+  await fillForm();
+  await submit();
+  expect(text()).toContain('없는 지역이에요.');
+  expect(text()).toContain('시간 오류예요.');
+});
+
+test.each([
+  ['응답을 받지 못하면', () => Promise.reject(new Error('offline'))],
+  ['201 본문이 이상하면', () => new Response('{}', { status: 201 })],
+])('%s 결과가 불명확하다고 알리고 다시 보내지 않는다', async (_, respond) => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  const fetchMock = mockSignupFetch(respond);
+  await fillForm();
+  await submit();
+  expect(alert).toHaveBeenCalledWith(
+    '가입 결과를 확인하지 못했어요',
+    expect.stringContaining('로그인해서 확인'),
+    expect.anything(),
+  );
+  expect(signupCalls(fetchMock)).toHaveLength(1);
+  pressAlertButton(alert);
+  expect(router.back).toHaveBeenCalledTimes(1);
+});
+
+test('토큰을 저장하지 못하면 계정 생성을 알리고 로그인으로 보낸다', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  jest
+    .mocked(SecureStore.setItemAsync)
+    .mockRejectedValueOnce(new Error('keychain'));
+  mockSignupFetch(created);
+  await fillForm();
+  await submit();
+  expect(alert).toHaveBeenCalledWith(
+    '가입 완료',
+    '계정은 만들어졌어요. 로그인해 주세요.',
+    expect.anything(),
+  );
+  expect(jest.mocked(Redirect)).not.toHaveBeenCalled();
+  pressAlertButton(alert);
+  expect(router.back).toHaveBeenCalledTimes(1);
+});
+
+test('서버 오류면 잠시 후 재시도를 안내한다', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  mockSignupFetch(() => new Response(null, { status: 503 }));
+  await fillForm();
+  await submit();
+  expect(alert).toHaveBeenCalledWith(
+    '회원가입 실패',
+    '가입하지 못했어요. 잠시 후 다시 시도해 주세요.',
+  );
 });
 
 test.each([

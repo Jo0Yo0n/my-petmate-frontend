@@ -5,6 +5,7 @@ import { AuthSwitch } from '../components/AuthSwitch';
 import { AuthHeading } from '../components/AuthHeading';
 import { Spinner } from '../components/Spinner';
 import { useSession } from '../auth/SessionProvider';
+import { normalizeEmail, validateEmail } from '../auth/validation';
 import { useEffect, useRef, useState } from 'react';
 import { Redirect, router } from 'expo-router';
 import {
@@ -15,17 +16,6 @@ import {
   StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-function validateEmail(value: string) {
-  const email = value.trim().toLowerCase();
-  if (!email) return '이메일을 입력해 주세요.';
-  if (email.length < 3 || email.length > 254) {
-    return '이메일은 3~254자로 입력해 주세요.';
-  }
-  if (!/^[!-~]+$/.test(email) || !/^[^@]+@[^@.]+(?:\.[^@.]+)*$/.test(email)) {
-    return '이메일 주소 형식을 확인해 주세요.';
-  }
-}
 
 function validatePassword(password: string) {
   if (!password) return '비밀번호를 입력해 주세요.';
@@ -67,7 +57,7 @@ export default function LoginScreen() {
     setIsSubmitting(true);
     try {
       const message = await login(
-        { email: email.trim().toLowerCase(), password },
+        { email: normalizeEmail(email), password },
         request.signal,
       );
       if (!request.signal.aborted && message)
