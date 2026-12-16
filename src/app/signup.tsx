@@ -365,7 +365,10 @@ export default function SignupScreen() {
             onChangeText={setPassword}
             autoCapitalize="none"
             autoCorrect={false}
-            autoComplete="new-password"
+            // iOS의 강력한 암호 제안은 Expo Go에서 암호를 만들지 못하고, 닫으면 입력이 지워진다.
+            // 배포 빌드와 associated domains를 갖추면 "new-password"로 되돌린다.
+            autoComplete="off"
+            textContentType="oneTimeCode"
             secureTextEntry
             maxLength={72}
             placeholder="안전한 비밀번호를 입력해 주세요"
@@ -382,7 +385,8 @@ export default function SignupScreen() {
             onChangeText={setConfirmation}
             autoCapitalize="none"
             autoCorrect={false}
-            autoComplete="new-password"
+            autoComplete="off"
+            textContentType="oneTimeCode"
             secureTextEntry
             maxLength={72}
             placeholder="비밀번호를 한 번 더 입력해 주세요"
