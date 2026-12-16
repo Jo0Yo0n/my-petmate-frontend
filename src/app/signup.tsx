@@ -231,6 +231,11 @@ export default function SignupScreen() {
         [{ text: '확인', onPress: goToLogin }],
       );
     if (outcome.kind === 'failed') Alert.alert('회원가입 실패', fallback);
+    if (outcome.kind === 'invalid-request')
+      Alert.alert(
+        '회원가입 실패',
+        '가입 요청을 처리할 수 없어요. 앱을 최신 버전으로 업데이트해 주세요.',
+      );
   }
 
   const paused = discoveryStatus === 'paused';
