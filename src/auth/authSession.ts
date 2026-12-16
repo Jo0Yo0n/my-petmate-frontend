@@ -68,6 +68,8 @@ export function createAuthSession() {
   let refreshing: { refreshToken: string; promise: Promise<ApiResult> } | null =
     null;
   let renewing: { generation: number; promise: Promise<Renewal> } | null = null;
+  // 로그아웃 진행 중이면 true. 새 보호 요청과 새 갱신을 막는다.
+  let closing = false;
   const listeners = new Set<() => void>();
 
   function publish(next: Session | null) {
@@ -185,8 +187,16 @@ export function createAuthSession() {
       await endAndDiscard(expected, REFRESH_STORE_FAILED);
       return ENDED;
     }
-    // 저장 중 세션이 끝난 경우의 기기 값 정리(D3)는 6c에서 다룬다.
-    if (expected !== generation || !session) return ENDED;
+    if (expected !== generation || !session) {
+      // 저장하는 동안 다른 요청의 거부로 세션이 끝났다면 그 삭제가 저장보다 먼저 끝났을 수 있다.
+      // 방금 쓴 refresh가 재시작 때 끝난 세션을 복원하지 않도록 한 번 더 지운다.
+      try {
+        await deleteRefreshToken();
+      } catch {
+        // 이미 끝난 세션이라 더 이상의 동작 없음
+      }
+      return ENDED;
+    }
     publish({ ...session, accessToken, refreshToken });
     return { ok: true };
   }
@@ -212,7 +222,7 @@ export function createAuthSession() {
   ): Promise<AuthorizedResult> {
     const expected = generation;
     const sentToken = session?.accessToken;
-    if (!sentToken) return { kind: 'session-ended' };
+    if (!sentToken || closing) return { kind: 'session-ended' };
 
     const firstTry = await send(path, options, sentToken);
     if (expected !== generation) return { kind: 'session-ended' };
@@ -220,6 +230,7 @@ export function createAuthSession() {
       await endsSessionIfRejected(expected, firstTry);
       return firstTry;
     }
+    if (closing) return { kind: 'session-ended' };
 
     // 이미 다른 요청이 갱신했으면 새 회전 없이 현재 토큰으로 재시도한다.
     if (session?.accessToken === sentToken) {
@@ -243,6 +254,40 @@ export function createAuthSession() {
     if (key && sessionRejections.has(key)) await endAndDiscard(expected, key);
   }
 
+  /**
+   * 로그아웃한다. 기기 토큰을 지웠으면 true, 지우지 못해 세션을 유지하면 false다.
+   * 진행 중인 갱신의 응답과 새 refresh 저장을 기다린 뒤 최신 refresh로 서버 폐기를 보낸다.
+   */
+  async function logout(): Promise<boolean> {
+    closing = true;
+    try {
+      const started = generation;
+      if (renewing) await renewing.promise.catch(() => {});
+      if (started !== generation) {
+        clearEndedBy();
+        return true;
+      }
+
+      const refreshToken = session?.refreshToken;
+      if (refreshToken) {
+        apiRequest('/api/auth/logout', {
+          method: 'POST',
+          json: { refreshToken },
+        }).catch(() => {});
+      }
+      try {
+        await deleteRefreshToken();
+      } catch {
+        // 토큰이 기기에 남아 재시작 때 복원되므로 세션을 유지한다.
+        return false;
+      }
+      end(started);
+      return true;
+    } finally {
+      closing = false;
+    }
+  }
+
   return {
     subscribe,
     getSession,
@@ -254,6 +299,7 @@ export function createAuthSession() {
     updateGuardian,
     refresh,
     request,
+    logout,
   };
 }
 
