@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Redirect, router } from 'expo-router';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -20,11 +20,20 @@ import { AuthSwitch } from '../components/AuthSwitch';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { TextField } from '../components/TextField';
 import { Spinner } from '../components/Spinner';
-import { usePreviewSubmission } from '../hooks/usePreviewSubmission';
+import type { components } from '../api/openapi';
+import { useSession } from '../auth/SessionProvider';
+import {
+  normalizeEmail,
+  validateEmail,
+  validateNickname,
+  validateSignupPassword,
+} from '../auth/validation';
 
 type ProfileType = 'individual' | 'couple' | 'family';
 type Gender = 'female' | 'male';
 type DiscoveryStatus = 'searching' | 'paused';
+type SignupRequest = components['schemas']['SignupRequest'];
+type FieldError = components['schemas']['FieldError'];
 type Errors = Partial<
   Record<
     | 'nickname'
@@ -33,10 +42,25 @@ type Errors = Partial<
     | 'confirmation'
     | 'profileType'
     | 'gender'
-    | 'discoveryStatus',
+    | 'discoveryStatus'
+    | 'regions'
+    | 'slots',
     string
   >
 >;
+
+const serverFields: Partial<Record<string, keyof Errors>> = {
+  nickname: 'nickname',
+  email: 'email',
+  password: 'password',
+  profileType: 'profileType',
+  gender: 'gender',
+  discoveryStatus: 'discoveryStatus',
+  activityRegionIds: 'regions',
+  availableTimeSlots: 'slots',
+};
+
+const fallback = '가입하지 못했어요. 잠시 후 다시 시도해 주세요.';
 
 function Section({
   number,
@@ -166,33 +190,111 @@ export default function SignupScreen() {
     slots: [],
   });
   const [errors, setErrors] = useState<Errors>({});
-  const { isSubmitting, submitPreview } = usePreviewSubmission();
+  const { guardian, signup } = useSession();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
   const goToLogin = () => {
     if (router.canGoBack()) router.back();
     else router.replace('/login');
   };
 
-  function submit() {
+  if (guardian) return <Redirect href="/profile" />;
+
+  // 서버 필드 이름은 "activityRegionIds[0]"처럼 올 수 있어 앞부분만 본다.
+  function showServerErrors(fieldErrors: FieldError[]) {
     const next: Errors = {};
-    if (!nickname.trim()) next.nickname = '닉네임을 입력해 주세요.';
-    if (!email.trim()) next.email = '이메일을 입력해 주세요.';
-    if (!password) next.password = '비밀번호를 입력해 주세요.';
-    if (!confirmation) next.confirmation = '비밀번호를 한 번 더 입력해 주세요.';
-    else if (password !== confirmation)
-      next.confirmation = '비밀번호가 일치하지 않아요.';
-    if (!profileType) next.profileType = '보호자 유형을 선택해 주세요.';
-    if (profileType === 'individual' && !gender)
-      next.gender = '성별을 선택해 주세요.';
-    if (!discoveryStatus)
-      next.discoveryStatus = '메이트 찾기 상태를 선택해 주세요.';
+    for (const { field, reason } of fieldErrors) {
+      const key = serverFields[field.split(/[[.]/)[0]];
+      if (key) next[key] = reason;
+    }
     setErrors(next);
-    if (Object.keys(next).length !== 0) return;
-    submitPreview(() =>
-      Alert.alert(
-        '회원가입 준비 중',
-        '아직 가입 요청은 전송되지 않아요. 실제 가입 기능은 준비 중이에요.',
-      ),
+    // 폼이 길어 입력 아래 문구가 안 보일 수 있다. 알림에도 이유를 적는다.
+    Alert.alert(
+      '회원가입 실패',
+      [...new Set(fieldErrors.map(({ reason }) => reason))].join('\n'),
     );
+  }
+
+  async function send(request: SignupRequest, signal: AbortSignal) {
+    const outcome = await signup(request, signal);
+    if (signal.aborted) return;
+    if (outcome.kind === 'rejected') showServerErrors(outcome.fieldErrors);
+    if (outcome.kind === 'not-stored')
+      Alert.alert('가입 완료', '계정은 만들어졌어요. 로그인해 주세요.', [
+        { text: '확인', onPress: goToLogin },
+      ]);
+    if (outcome.kind === 'unclear')
+      Alert.alert(
+        '가입 결과를 확인하지 못했어요',
+        '계정이 만들어졌을 수 있어요. 로그인해서 확인해 주세요.',
+        [{ text: '확인', onPress: goToLogin }],
+      );
+    if (outcome.kind === 'failed') Alert.alert('회원가입 실패', fallback);
+  }
+
+  async function submit() {
+    if (pending.current) return;
+    const next: Errors = {
+      nickname: validateNickname(nickname),
+      email: validateEmail(email),
+      password: validateSignupPassword(password),
+      confirmation: !confirmation
+        ? '비밀번호를 한 번 더 입력해 주세요.'
+        : password !== confirmation
+          ? '비밀번호가 일치하지 않아요.'
+          : undefined,
+      profileType: profileType ? undefined : '보호자 유형을 선택해 주세요.',
+      gender:
+        profileType === 'individual' && !gender
+          ? '성별을 선택해 주세요.'
+          : undefined,
+      discoveryStatus: discoveryStatus
+        ? undefined
+        : '메이트 찾기 상태를 선택해 주세요.',
+      regions: activity.regions.length
+        ? undefined
+        : '활동 지역을 1곳 이상 선택해 주세요.',
+      slots: activity.slots.length
+        ? undefined
+        : '활동 가능한 시간을 1개 이상 추가해 주세요.',
+    };
+    setErrors(next);
+    if (Object.values(next).some(Boolean)) return;
+    if (!profileType || !discoveryStatus) return;
+
+    const common = {
+      nickname,
+      email: normalizeEmail(email),
+      password,
+      discoveryStatus,
+      activityRegionIds: activity.regions.map((region) => region.id),
+      availableTimeSlots: activity.slots,
+    };
+    let body: SignupRequest;
+    if (profileType === 'individual') {
+      if (!gender) return;
+      body = { ...common, profileType, gender };
+    } else {
+      // 커플·가족은 성별을 보내지 않는다.
+      body = { ...common, profileType };
+    }
+
+    const request = new AbortController();
+    pending.current = request;
+    setIsSubmitting(true);
+    try {
+      await send(body, request.signal);
+    } catch {
+      if (!request.signal.aborted) Alert.alert('회원가입 실패', fallback);
+    } finally {
+      if (!request.signal.aborted) {
+        pending.current = null;
+        setPassword('');
+        setConfirmation('');
+        setIsSubmitting(false);
+      }
+    }
   }
 
   return (
@@ -232,7 +334,7 @@ export default function SignupScreen() {
             label="닉네임"
             value={nickname}
             onChangeText={setNickname}
-            maxLength={30}
+            maxLength={20}
             autoComplete="nickname"
             placeholder="닉네임을 입력해 주세요"
             error={errors.nickname}
@@ -347,7 +449,11 @@ export default function SignupScreen() {
             title="활동 지역과 시간"
             description="자주 걷는 동네와 편한 시간으로 산책 친구를 찾아요."
           />
-          <SignupActivityFields value={activity} onChange={setActivity} />
+          <SignupActivityFields
+            value={activity}
+            onChange={setActivity}
+            errors={{ regions: errors.regions, slots: errors.slots }}
+          />
           <PrimaryButton
             label="회원가입"
             onPress={submit}

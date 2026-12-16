@@ -26,6 +26,18 @@ import {
 
 type Guardian = components['schemas']['Guardian'];
 type LoginRequest = components['schemas']['LoginRequest'];
+type SignupRequest = components['schemas']['SignupRequest'];
+type FieldError = components['schemas']['FieldError'];
+
+// 'done'은 화면이 더 안내할 것이 없다는 뜻이다. 로그인됐거나 화면을 이미 떠났다.
+export type SignupOutcome =
+  | { kind: 'done' }
+  // 계정은 만들어졌지만 refresh token을 기기에 저장하지 못했다.
+  | { kind: 'not-stored' }
+  // 계정이 만들어졌는지 알 수 없다. 같은 요청을 자동으로 다시 보내지 않는다.
+  | { kind: 'unclear' }
+  | { kind: 'rejected'; fieldErrors: FieldError[] }
+  | { kind: 'failed' };
 
 type RestoreStep =
   | { step: 'read' }
@@ -64,6 +76,10 @@ type Auth = {
     credentials: LoginRequest,
     signal: AbortSignal,
   ) => Promise<string | undefined>;
+  signup: (
+    request: SignupRequest,
+    signal: AbortSignal,
+  ) => Promise<SignupOutcome>;
 };
 
 const SessionContext = createContext<Auth | null>(null);
@@ -121,6 +137,17 @@ function isSession(value: unknown): value is Session {
 const fallback = '로그인하지 못했어요. 잠시 후 다시 시도해 주세요.';
 const storeFailure =
   '로그인 정보를 기기에 저장하지 못했어요. 다시 로그인해 주세요.';
+
+const signupConflicts = new Map<string, FieldError>([
+  [
+    '409 EMAIL_ALREADY_EXISTS',
+    { field: 'email', reason: '이미 가입된 이메일이에요.' },
+  ],
+  [
+    '409 NICKNAME_ALREADY_EXISTS',
+    { field: 'nickname', reason: '이미 사용 중인 닉네임이에요.' },
+  ],
+]);
 
 const sessionEnded = '세션이 종료됐어요. 다시 로그인해 주세요.';
 
@@ -289,6 +316,49 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     auth.clearEndedBy();
   }, [auth]);
 
+  // 로그인·가입 응답의 토큰을 저장하고 세션을 시작한다. 저장에 실패하면 false다.
+  async function keepSession(
+    { accessToken, refreshToken, guardian }: Session,
+    signal: AbortSignal,
+  ) {
+    try {
+      await writeRefreshToken(refreshToken);
+    } catch {
+      return false;
+    }
+
+    // 삭제에 실패하면 로그인을 완료해 기기에 남은 토큰과 메모리 세션을 맞춘다.
+    // 사용자가 모르는 저장 세션을 남기지 않기 위해서다.
+    if (signal.aborted && (await discardRefreshToken())) return true;
+    auth.start({ accessToken, refreshToken, guardian });
+    return true;
+  }
+
+  async function signup(
+    request: SignupRequest,
+    signal: AbortSignal,
+  ): Promise<SignupOutcome> {
+    const result = await apiRequest('/api/auth/signup', {
+      method: 'POST',
+      json: request,
+      signal,
+    });
+    if (signal.aborted) return { kind: 'done' };
+    if (result.kind === 'success' && isSession(result.data)) {
+      return (await keepSession(result.data, signal))
+        ? { kind: 'done' }
+        : { kind: 'not-stored' };
+    }
+    if (result.kind !== 'http-error') return { kind: 'unclear' };
+    const conflict = signupConflicts.get(problemKey(result) ?? '');
+    if (conflict) return { kind: 'rejected', fieldErrors: [conflict] };
+    const { error } = result;
+    if (error.status === 400 && error.kind === 'problem' && error.fieldErrors) {
+      return { kind: 'rejected', fieldErrors: error.fieldErrors };
+    }
+    return { kind: 'failed' };
+  }
+
   async function login(credentials: LoginRequest, signal: AbortSignal) {
     const result = await apiRequest('/api/auth/login', {
       method: 'POST',
@@ -297,18 +367,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
     if (signal.aborted) return;
     if (result.kind === 'success' && isSession(result.data)) {
-      const { accessToken, refreshToken, guardian } = result.data;
-      try {
-        await writeRefreshToken(refreshToken);
-      } catch {
-        return storeFailure;
-      }
-
-      // 삭제에 실패하면 로그인을 완료해 기기에 남은 토큰과 메모리 세션을 맞춘다.
-      // 사용자가 모르는 저장 세션을 남기지 않기 위해서다.
-      if (signal.aborted && (await discardRefreshToken())) return;
-      auth.start({ accessToken, refreshToken, guardian });
-      return;
+      return (await keepSession(result.data, signal))
+        ? undefined
+        : storeFailure;
     }
     if (result.kind === 'network-error')
       return '서버에 연결하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.';
@@ -360,6 +421,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         skipRestore,
         clearSessionNotice,
         login,
+        signup,
         loadGuardian,
         logout,
       }}
