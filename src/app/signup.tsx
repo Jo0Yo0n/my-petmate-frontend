@@ -12,8 +12,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DesignIcon, type DesignIconName } from '../components/DesignIcon';
-import { SignupPhotoPicker } from '../components/SignupPhotoPicker';
-import { SignupActivityFields } from '../components/SignupActivityFields';
+import {
+  SignupActivityFields,
+  type Activity,
+} from '../components/SignupActivityFields';
 import { AuthSwitch } from '../components/AuthSwitch';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { TextField } from '../components/TextField';
@@ -159,6 +161,10 @@ export default function SignupScreen() {
   const [profileType, setProfileType] = useState<ProfileType>();
   const [gender, setGender] = useState<Gender>();
   const [discoveryStatus, setDiscoveryStatus] = useState<DiscoveryStatus>();
+  const [activity, setActivity] = useState<Activity>({
+    regions: [],
+    slots: [],
+  });
   const [errors, setErrors] = useState<Errors>({});
   const { isSubmitting, submitPreview } = usePreviewSubmission();
   const goToLogin = () => {
@@ -184,7 +190,7 @@ export default function SignupScreen() {
     submitPreview(() =>
       Alert.alert(
         '회원가입 준비 중',
-        '아직 가입 요청은 전송되지 않아요. 지역은 디자인 미리보기의 예시이며 실제 가입 기능은 준비 중이에요.',
+        '아직 가입 요청은 전송되지 않아요. 실제 가입 기능은 준비 중이에요.',
       ),
     );
   }
@@ -221,7 +227,6 @@ export default function SignupScreen() {
             title="계정 정보"
             description="로그인에 사용할 정보를 입력해 주세요."
           />
-          <SignupPhotoPicker />
           <TextField
             variant="signup"
             label="닉네임"
@@ -342,7 +347,7 @@ export default function SignupScreen() {
             title="활동 지역과 시간"
             description="자주 걷는 동네와 편한 시간으로 산책 친구를 찾아요."
           />
-          <SignupActivityFields />
+          <SignupActivityFields value={activity} onChange={setActivity} />
           <PrimaryButton
             label="회원가입"
             onPress={submit}

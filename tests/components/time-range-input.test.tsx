@@ -72,14 +72,14 @@ test.each(['drag', 'accessibility'] as const)(
 );
 
 test.each(['drag', 'accessibility'] as const)(
-  '%s: 시작 23:59 이후 종료 조작으로 24시 이상을 만들지 않는다',
+  '%s: 시작 23:59 이후 종료를 조작하면 24:00에서 멈춘다',
   (mode) => {
     mount();
     input('시작 시간', '23:59');
     if (mode === 'drag') drag(720, 1600);
     else adjust('종료 시간 조절', 'increment');
     expect(field('시작 시간').props.value).toBe('23:59');
-    expect(field('종료 시간').props.value).toBe('23:50');
+    expect(field('종료 시간').props.value).toBe('24:00');
   },
 );
 

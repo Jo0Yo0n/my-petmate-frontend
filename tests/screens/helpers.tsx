@@ -46,6 +46,34 @@ afterEach(() => {
 
 const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
 
+/** 화면의 비동기 응답이 반영될 때까지 기다린다. */
+export async function flush() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+const region = (id: string, name: string, level: string) => ({
+  id,
+  name,
+  level,
+});
+const regionTree: Record<string, ReturnType<typeof region>[]> = {
+  '': [region('seoul', '서울특별시', 'sido')],
+  seoul: [region('mapo', '마포구', 'sgg')],
+  mapo: ['망원동', '연남동', '합정동', '서교동'].map((name) =>
+    region(name, name, 'umd'),
+  ),
+};
+
+export function mockRegionFetch() {
+  process.env.EXPO_PUBLIC_API_BASE_URL = 'http://localhost:8080';
+  return jest.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+    const parentId = new URL(String(url)).searchParams.get('parentId') ?? '';
+    return new Response(JSON.stringify({ items: regionTree[parentId] ?? [] }));
+  });
+}
+
 export function mockLoginFetch() {
   process.env.EXPO_PUBLIC_API_BASE_URL = 'http://localhost:8080';
   return jest
