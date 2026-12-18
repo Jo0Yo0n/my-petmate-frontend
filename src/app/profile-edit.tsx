@@ -133,7 +133,7 @@ export default function ProfileEditScreen() {
       if (loaded) {
         Alert.alert(
           '성별이 이미 저장되어 있어요',
-          '저장된 성별을 불러왔어요. 확인하고 다시 저장해 주세요.',
+          '저장된 성별을 불러올게요. 확인하고 다시 저장해 주세요.',
         );
         return;
       }
@@ -205,13 +205,13 @@ export default function ProfileEditScreen() {
         >
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="취소"
+            accessibilityLabel="뒤로가기"
             onPress={leave}
             disabled={isSubmitting}
             style={styles.back}
           >
             <DesignIcon name="arrow-left" size={20} color="#6C6457" />
-            <Text style={styles.backText}>취소</Text>
+            <Text style={styles.backText}>뒤로가기</Text>
           </Pressable>
           <Text accessibilityRole="header" style={styles.title}>
             내 정보 수정
@@ -298,11 +298,24 @@ export default function ProfileEditScreen() {
               />
             </>
           )}
-          <PrimaryButton
-            label="저장"
-            onPress={submit}
-            disabled={isSubmitting}
-          />
+          <View style={styles.actions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="취소"
+              onPress={leave}
+              disabled={isSubmitting}
+              style={[styles.cancel, isSubmitting && styles.cancelDisabled]}
+            >
+              <Text style={styles.cancelText}>취소</Text>
+            </Pressable>
+            <View style={styles.save}>
+              <PrimaryButton
+                label="저장"
+                onPress={submit}
+                disabled={isSubmitting}
+              />
+            </View>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
       {isSubmitting ? <Spinner label="저장 중이에요" /> : null}
@@ -337,5 +350,20 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   note: { flexDirection: 'row', gap: 10, paddingTop: 2, paddingBottom: 6 },
+  actions: { flexDirection: 'row', gap: 12, marginTop: 24 },
+  cancel: {
+    flex: 1,
+    minHeight: 44,
+    marginTop: 2,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#D9D2C3',
+    backgroundColor: '#FFFDF8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelDisabled: { opacity: 0.5 },
+  cancelText: { color: '#332E24', fontSize: 14, fontWeight: '600' },
+  save: { flex: 1 },
   noteCopy: { flex: 1, color: '#6C6457', fontSize: 13, lineHeight: 22 },
 });

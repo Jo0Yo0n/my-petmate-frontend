@@ -381,6 +381,15 @@ test('아무것도 보내지 않고 나가면 다시 조회하지 않는다', as
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+test('왼쪽 위 뒤로가기도 요청 없이 나가고 원래 값이 남는다', async () => {
+  const { fetchMock } = await openEdit();
+  input('닉네임', '바꾸는 중');
+  press('뒤로가기');
+
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(router.back).toHaveBeenCalledTimes(1);
+});
+
 test('저장 중에 다시 눌러도 요청은 한 번이다', async () => {
   const { fetchMock } = await openEdit();
   fetchMock.mockReturnValueOnce(new Promise(() => {}));
@@ -403,7 +412,7 @@ test('성별 충돌 뒤 내 정보를 불러오지 못하면 불러왔다고 알
   await act(async () => press('저장'));
 
   expect(alert).toHaveBeenCalledTimes(1);
-  expect(alert.mock.calls[0][1]).not.toContain('불러왔어요');
+  expect(alert.mock.calls[0][1]).not.toContain('불러올게요');
   expect(alert.mock.calls[0][1]).toContain('불러오지 못했어요');
 
   fetchMock.mockResolvedValueOnce(json(edited({})));
