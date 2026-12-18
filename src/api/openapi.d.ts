@@ -920,7 +920,8 @@ export interface components {
         /**
          * @description 닉네임·유형·성별·찾기 상태·주 활동 지역·활동 가능 시간을 수정하며 계정 상태는 받지 않는다. individual은 gender가 필수다.
          *     individual 요청에 한해 DB의 gender가 null이면 최초 저장하고 기존 값과 같으면 허용한다.
-         *     individual 요청의 성별이 기존 값과 다르면 409 STATE_CONFLICT로 거부한다.
+         *     individual 요청의 성별이 기존 값과 다르면 409 GENDER_CHANGE_NOT_ALLOWED로 거부한다.
+         *     닉네임이 다른 보호자가 이미 사용 중이면 409 NICKNAME_ALREADY_EXISTS로 거부한다.
          *     DB 확인과 저장은 동시 요청에서도 최초 성별이 덮어써지지 않도록 수행한다.
          *
          *     paused에서는 지역·시간 목록 각각의 생략·null·빈 배열을 허용하고 해당 목록의 기존 값을 유지한다.
@@ -1319,7 +1320,7 @@ export interface components {
          * @description 앱이 오류별 동작을 결정할 때 사용하는 안정적인 기계 판독용 코드.
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "MALFORMED_REQUEST" | "AUTH_TOKEN_EXPIRED" | "AUTH_TOKEN_INVALID" | "AUTH_INVALID_CREDENTIALS" | "AUTH_REFRESH_INVALID" | "FORBIDDEN" | "ACCOUNT_RESTRICTED" | "ACCOUNT_WITHDRAWN" | "RESOURCE_NOT_FOUND" | "EMAIL_ALREADY_EXISTS" | "NICKNAME_ALREADY_EXISTS" | "STATE_CONFLICT" | "MATCH_CLOSED" | "MATCH_BLOCKED" | "APPOINTMENT_STATE_CONFLICT" | "REVIEW_NOT_ELIGIBLE" | "REVIEW_ALREADY_SUBMITTED" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "METHOD_NOT_ALLOWED" | "NOT_ACCEPTABLE" | "INTERNAL_SERVER_ERROR";
+        ErrorCode: "VALIDATION_FAILED" | "MALFORMED_REQUEST" | "AUTH_TOKEN_EXPIRED" | "AUTH_TOKEN_INVALID" | "AUTH_INVALID_CREDENTIALS" | "AUTH_REFRESH_INVALID" | "FORBIDDEN" | "ACCOUNT_RESTRICTED" | "ACCOUNT_WITHDRAWN" | "RESOURCE_NOT_FOUND" | "EMAIL_ALREADY_EXISTS" | "NICKNAME_ALREADY_EXISTS" | "GENDER_CHANGE_NOT_ALLOWED" | "STATE_CONFLICT" | "MATCH_CLOSED" | "MATCH_BLOCKED" | "APPOINTMENT_STATE_CONFLICT" | "REVIEW_NOT_ELIGIBLE" | "REVIEW_ALREADY_SUBMITTED" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "METHOD_NOT_ALLOWED" | "NOT_ACCEPTABLE" | "INTERNAL_SERVER_ERROR";
         /** @description RFC 9457 Problem Details에 My Petmate 확장 필드를 추가한 REST 오류 응답. */
         ProblemDetail: {
             /**
@@ -1349,23 +1350,12 @@ export interface components {
         };
     };
     responses: {
-        /** @description 상태 충돌. 오류 조건은 GuardianUpdateRequest를 따른다. */
-        GuardianGenderConflictError: {
+        /** @description 성별 변경 불가 또는 이미 사용 중인 닉네임과 충돌. 오류 조건은 GuardianUpdateRequest를 따른다. */
+        GuardianUpdateConflictError: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                /**
-                 * @example {
-                 *       "type": "urn:my-petmate:problem:state-conflict",
-                 *       "title": "상태 충돌",
-                 *       "status": 409,
-                 *       "detail": "최초 설정한 성별은 변경할 수 없습니다.",
-                 *       "instance": "/api/guardians/me",
-                 *       "code": "STATE_CONFLICT",
-                 *       "requestId": "req-01ARZ3NDEKTSV4RRFFQ69G5FAV"
-                 *     }
-                 */
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
@@ -1979,7 +1969,7 @@ export interface operations {
             403: components["responses"]["PermissionError"];
             405: components["responses"]["MethodNotAllowedError"];
             406: components["responses"]["NotAcceptableError"];
-            409: components["responses"]["GuardianGenderConflictError"];
+            409: components["responses"]["GuardianUpdateConflictError"];
             500: components["responses"]["InternalServerError"];
         };
     };
