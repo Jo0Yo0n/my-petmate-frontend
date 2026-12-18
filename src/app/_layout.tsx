@@ -15,6 +15,7 @@ function AppStack() {
       </Stack.Protected>
       <Stack.Protected guard={!!guardian}>
         <Stack.Screen name="profile" />
+        <Stack.Screen name="profile-edit" />
       </Stack.Protected>
     </Stack>
   );

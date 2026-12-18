@@ -11,7 +11,8 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { DesignIcon, type DesignIconName } from '../components/DesignIcon';
+import { DesignIcon } from '../components/DesignIcon';
+import { Choices, Section } from '../components/SignupChoices';
 import {
   SignupActivityFields,
   type Activity,
@@ -61,121 +62,6 @@ const serverFields: Partial<Record<string, keyof Errors>> = {
 };
 
 const fallback = '가입하지 못했어요. 잠시 후 다시 시도해 주세요.';
-
-function Section({
-  number,
-  title,
-  description,
-}: {
-  number: string;
-  title: string;
-  description: string;
-}) {
-  return (
-    <View style={styles.section}>
-      <Text style={styles.number}>{number}</Text>
-      <View style={styles.sectionCopy}>
-        <Text accessibilityRole="header" style={styles.sectionTitle}>
-          {title}
-        </Text>
-        <Text style={styles.hint}>{description}</Text>
-      </View>
-    </View>
-  );
-}
-
-function Choices<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-  error,
-  layout = 'type',
-}: {
-  layout?: 'type' | 'gender' | 'discovery';
-  label: string;
-  options: readonly (readonly [T, string, DesignIconName?, string?])[];
-  value: T | undefined;
-  onChange: (value: T) => void;
-  error?: string;
-}) {
-  return (
-    <View
-      style={[styles.choicesGroup, layout === 'gender' && styles.genderGroup]}
-      accessibilityLabel={label}
-    >
-      <View
-        style={[
-          styles.choices,
-          layout === 'discovery' && styles.discoveryChoices,
-        ]}
-      >
-        {options.map(([key, title, icon, description]) => (
-          <Pressable
-            key={key}
-            accessibilityRole="radio"
-            accessibilityLabel={title}
-            accessibilityHint={description}
-            accessibilityState={{ checked: value === key }}
-            hitSlop={layout === 'gender' ? 2 : undefined}
-            onPress={() => onChange(key)}
-            style={[
-              styles.choice,
-              layout === 'type' && styles.typeChoice,
-              layout === 'discovery' && styles.discoveryChoice,
-              layout === 'gender' && styles.genderChoice,
-              value === key && styles.selected,
-              value === key && layout === 'type' && styles.selectedType,
-              value === key &&
-                layout === 'discovery' &&
-                styles.selectedDiscovery,
-            ]}
-          >
-            {layout !== 'gender' ? (
-              <View
-                style={[
-                  styles.radio,
-                  layout === 'type' && styles.typeRadio,
-                  layout === 'discovery' && styles.discoveryRadio,
-                  value === key && styles.checkedRadio,
-                ]}
-              >
-                {value === key ? <View style={styles.radioDot} /> : null}
-              </View>
-            ) : null}
-            {icon ? (
-              <DesignIcon
-                name={icon}
-                size={layout === 'type' ? 25 : 24}
-                color={layout === 'type' ? '#746C58' : '#8D6B24'}
-              />
-            ) : null}
-            <View
-              style={layout === 'type' ? styles.typeCopy : styles.choiceCopy}
-            >
-              <Text
-                style={[
-                  styles.choiceTitle,
-                  layout === 'gender' && styles.genderText,
-                ]}
-              >
-                {title}
-              </Text>
-              {description ? (
-                <Text style={styles.caption}>{description}</Text>
-              ) : null}
-            </View>
-          </Pressable>
-        ))}
-      </View>
-      {error ? (
-        <Text accessibilityRole="alert" style={styles.error}>
-          {error}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
 
 export default function SignupScreen() {
   const [nickname, setNickname] = useState('');
@@ -523,116 +409,13 @@ const styles = StyleSheet.create({
     lineHeight: 24.75,
     marginBottom: 0,
   },
-  section: { flexDirection: 'row', gap: 11, marginTop: 32, marginBottom: 0 },
-  number: {
-    backgroundColor: '#F7EDD0',
-    color: '#7B6027',
-    borderRadius: 14,
-    width: 28,
-    height: 28,
-    textAlign: 'center',
-    lineHeight: 28,
-    fontSize: 10,
-    fontWeight: '700',
-    marginTop: 1,
-  },
-  sectionCopy: { flex: 1, gap: 5 },
-  sectionTitle: {
-    fontSize: 17,
-    lineHeight: 23.8,
-    fontWeight: '700',
-    letterSpacing: -0.4,
-    color: '#332E24',
-  },
-  hint: { color: '#6C6457', fontSize: 13, lineHeight: 21 },
   passwordHint: {
     color: '#6C6457',
     fontSize: 13,
     lineHeight: 22,
     marginTop: 10,
   },
-  choicesGroup: { marginTop: 20, marginBottom: 0, gap: 8 },
-  choiceLegend: {
-    color: '#332E24',
-    fontSize: 14,
-    fontWeight: '700',
-    lineHeight: 22.4,
-    marginBottom: 7,
-  },
-  choices: { flexDirection: 'row', gap: 8 },
-  discoveryChoices: { flexDirection: 'column', gap: 10 },
-  choice: {
-    borderWidth: 1,
-    borderColor: '#E4DED0',
-    borderRadius: 18,
-    backgroundColor: '#FFFEFB',
-  },
-  typeChoice: {
-    flex: 1,
-    alignItems: 'center',
-    paddingHorizontal: 5,
-    paddingTop: 19,
-    paddingBottom: 14,
-    gap: 9,
-  },
-  typeCopy: { alignItems: 'center', gap: 5 },
-  choiceCopy: { flex: 1, gap: 3 },
-  discoveryChoice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 13,
-    paddingVertical: 18,
-    paddingLeft: 16,
-    paddingRight: 42,
-    borderRadius: 17,
-  },
-  genderChoice: {
-    flex: 1,
-    minHeight: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 8,
-    borderRadius: 13,
-  },
-  genderText: { fontSize: 14, fontWeight: '400' },
-  selected: {
-    backgroundColor: '#F7EDD0',
-    borderColor: '#8D6B24',
-    borderWidth: 2,
-  },
-  selectedType: { paddingTop: 18, paddingBottom: 13, paddingHorizontal: 4 },
-  selectedDiscovery: { paddingVertical: 17, paddingLeft: 15, paddingRight: 41 },
-  choiceTitle: {
-    color: '#332E24',
-    fontSize: 15,
-    lineHeight: 22.5,
-    fontWeight: '600',
-  },
-  caption: { color: '#6C6457', fontSize: 13, lineHeight: 21 },
-  radio: {
-    width: 17,
-    height: 17,
-    borderWidth: 1,
-    borderColor: '#978B75',
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFFEFB',
-  },
-  typeRadio: { position: 'absolute', top: 10, right: 10 },
-  discoveryRadio: {
-    position: 'absolute',
-    right: 16,
-  },
-  checkedRadio: { borderColor: '#846518' },
-  radioDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: '#846518',
-  },
   gender: { marginTop: 24 },
-  genderGroup: { marginTop: 12, marginBottom: 4 },
   genderLabel: {
     color: '#332E24',
     fontSize: 14,
@@ -645,7 +428,6 @@ const styles = StyleSheet.create({
     paddingTop: 2,
     paddingBottom: 6,
   },
-  error: { color: '#B42318', fontSize: 13, lineHeight: 21 },
   note: { flexDirection: 'row', gap: 10, paddingVertical: 16 },
   noteCopy: { flex: 1, color: '#6C6457', fontSize: 13, lineHeight: 22 },
 });

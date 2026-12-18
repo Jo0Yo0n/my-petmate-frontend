@@ -27,6 +27,7 @@ import {
 type Guardian = components['schemas']['Guardian'];
 type LoginRequest = components['schemas']['LoginRequest'];
 type SignupRequest = components['schemas']['SignupRequest'];
+type GuardianUpdateRequest = components['schemas']['GuardianUpdateRequest'];
 type FieldError = components['schemas']['FieldError'];
 
 // 'done'은 화면이 더 안내할 것이 없다는 뜻이다. 로그인됐거나 화면을 이미 떠났다.
@@ -40,6 +41,16 @@ export type SignupOutcome =
   // 고칠 입력을 알 수 없는 400. 같은 요청을 다시 보내도 실패한다.
   | { kind: 'invalid-request' }
   | { kind: 'failed' };
+
+// 'failed'는 통신 실패·5xx·알 수 없는 400·계약과 다른 응답을 모두 담는다.
+// 저장됐는지 앱이 알아내지 않는다. PATCH는 전체 교체라 같은 요청을 다시 보내도 안전하다.
+export type ProfileUpdateOutcome =
+  | { kind: 'saved' }
+  | { kind: 'rejected'; fieldErrors: FieldError[] }
+  // 개인 요청의 성별이 이미 저장된 값과 다르다. (GENDER_CHANGE_NOT_ALLOWED)
+  | { kind: 'conflict' }
+  | { kind: 'failed' }
+  | { kind: 'session-ended' };
 
 type RestoreStep =
   | { step: 'read' }
@@ -73,6 +84,10 @@ type Auth = {
   skipRestore: () => void;
   clearSessionNotice: () => void;
   loadGuardian: (signal: AbortSignal) => Promise<boolean>;
+  updateProfile: (
+    request: GuardianUpdateRequest,
+    signal: AbortSignal,
+  ) => Promise<ProfileUpdateOutcome>;
   logout: () => Promise<boolean>;
   login: (
     credentials: LoginRequest,
@@ -145,6 +160,14 @@ const signupConflicts = new Map<string, FieldError>([
     '409 EMAIL_ALREADY_EXISTS',
     { field: 'email', reason: '이미 가입된 이메일이에요.' },
   ],
+  [
+    '409 NICKNAME_ALREADY_EXISTS',
+    { field: 'nickname', reason: '이미 사용 중인 닉네임이에요.' },
+  ],
+]);
+
+// 내 정보 수정에서 닉네임 필드에 표시하는 충돌
+const profileConflicts = new Map<string, FieldError>([
   [
     '409 NICKNAME_ALREADY_EXISTS',
     { field: 'nickname', reason: '이미 사용 중인 닉네임이에요.' },
@@ -408,6 +431,44 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [auth],
   );
 
+  const updateProfile = useCallback(
+    async (
+      request: GuardianUpdateRequest,
+      signal: AbortSignal,
+    ): Promise<ProfileUpdateOutcome> => {
+      const generation = auth.getGeneration();
+      const result = await auth.request('/api/guardians/me', {
+        method: 'PATCH',
+        json: request,
+        signal,
+      });
+      if (signal.aborted || result.kind === 'session-ended') {
+        return { kind: 'session-ended' };
+      }
+      if (result.kind === 'success' && isGuardian(result.data)) {
+        auth.updateGuardian(generation, result.data);
+        return { kind: 'saved' };
+      }
+      if (result.kind !== 'http-error' || result.error.kind !== 'problem') {
+        return { kind: 'failed' };
+      }
+      const { status, code, fieldErrors } = result.error;
+      if (status === 409 && code === 'GENDER_CHANGE_NOT_ALLOWED') {
+        return { kind: 'conflict' };
+      }
+      const nickname = profileConflicts.get(`${status} ${code}`);
+      if (nickname) return { kind: 'rejected', fieldErrors: [nickname] };
+      if (status === 400 && fieldErrors?.length) {
+        return { kind: 'rejected', fieldErrors };
+      }
+      // 세션을 끝내는 거부(401·계정 상태 403)는 auth.request가 이미 세션을 끝냈다.
+      return auth.getGeneration() === generation
+        ? { kind: 'failed' }
+        : { kind: 'session-ended' };
+    },
+    [auth],
+  );
+
   // 기기 로그아웃 완료 여부를 반환한다. 서버 폐기 결과는 반영하지 않는다.
   function logout() {
     return auth.logout();
@@ -431,6 +492,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         login,
         signup,
         loadGuardian,
+        updateProfile,
         logout,
       }}
     >

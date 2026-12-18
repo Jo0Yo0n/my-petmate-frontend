@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Redirect } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import {
   Alert,
   Image,
@@ -95,6 +95,12 @@ export default function ProfileScreen() {
           </View>
         )}
         {status === 'ready' && <GuardianDetails guardian={guardian} />}
+        {status === 'ready' && (
+          <PrimaryButton
+            label="내 정보 수정"
+            onPress={() => router.push('/profile-edit')}
+          />
+        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="로그아웃"
