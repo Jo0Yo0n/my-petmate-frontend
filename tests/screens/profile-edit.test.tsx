@@ -1,0 +1,423 @@
+import { expect, jest, test } from '@jest/globals';
+import { Redirect, router } from 'expo-router';
+import { act } from 'react-test-renderer';
+import { Alert, TextInput } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import ProfileEditScreen from '../../src/app/profile-edit';
+import { SessionProvider } from '../../src/auth/SessionProvider';
+import { SpinnerProvider } from '../../src/components/Spinner';
+import {
+  input,
+  loginForm,
+  loginResponse,
+  mockLoginFetch,
+  press,
+  screen,
+  text,
+} from './helpers';
+
+jest.mock('expo-router', () => ({
+  Redirect: jest.fn(() => null),
+  router: {
+    push: jest.fn(),
+    back: jest.fn(),
+    replace: jest.fn(),
+    canGoBack: jest.fn(() => true),
+  },
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaView: require('react-native').View,
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+jest.mock('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'when-unlocked-this-device-only',
+  setItemAsync: jest.fn(),
+  getItemAsync: jest.fn(() => new Promise(() => {})),
+  deleteItemAsync: jest.fn(),
+}));
+
+const ME = 'http://localhost:8080/api/guardians/me';
+const requestId = 'req-01ARZ3NDEKTSV4RRFFQ69G5FAV';
+
+function problem(status: number, code: string, fieldErrors?: object[]) {
+  return new Response(
+    JSON.stringify({
+      type: 'urn:my-petmate:problem:fixture',
+      title: 'fixture',
+      detail: 'fixture',
+      instance: '/api/guardians/me',
+      status,
+      code,
+      requestId,
+      fieldErrors,
+    }),
+    {
+      status,
+      headers: {
+        'Content-Type': 'application/problem+json',
+        'My-Petmate-Request-Id': requestId,
+      },
+    },
+  );
+}
+
+const json = (body: unknown) => new Response(JSON.stringify(body));
+const edited = (guardian: object) => ({
+  ...loginResponse.guardian,
+  ...guardian,
+});
+
+/** 로그인한 뒤 수정 화면을 연다. 호출 0번은 로그인, 이후는 수정 화면의 요청이다. */
+async function openEdit(guardian: object = {}) {
+  const fetchMock = mockLoginFetch();
+  jest.mocked(SecureStore.setItemAsync).mockResolvedValue();
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  fetchMock.mockResolvedValueOnce(
+    json({ ...loginResponse, guardian: edited(guardian) }),
+  );
+  loginForm();
+  await act(async () => press('로그인'));
+  show();
+  return { fetchMock, alert };
+}
+
+function show(key = 'edit') {
+  act(() => {
+    screen.update(
+      <SessionProvider>
+        <SpinnerProvider>
+          <ProfileEditScreen key={key} />
+        </SpinnerProvider>
+      </SessionProvider>,
+    );
+  });
+}
+
+const patchBody = (fetchMock: jest.SpiedFunction<typeof fetch>, call = 1) =>
+  JSON.parse(String(fetchMock.mock.calls[call][1]?.body));
+
+const nicknameValue = () =>
+  screen.root
+    .findAllByType(TextInput)
+    .find((node) => node.props.accessibilityLabel === '닉네임')!.props.value;
+
+test('서버 값이 처음 값으로 보이고 저장하면 새 값이 내 정보에 반영된다', async () => {
+  const { fetchMock, alert } = await openEdit();
+  expect(nicknameValue()).toBe('보리네');
+  expect(text()).toContain('연남동');
+
+  input('닉네임', '새보리');
+  fetchMock.mockResolvedValueOnce(json(edited({ nickname: '새보리' })));
+  await act(async () => press('저장'));
+
+  expect(fetchMock.mock.calls[1][0]).toBe(ME);
+  expect(fetchMock.mock.calls[1][1]?.method).toBe('PATCH');
+  expect(patchBody(fetchMock)).toEqual({
+    profileType: 'individual',
+    gender: 'female',
+    discoveryStatus: 'searching',
+    nickname: '새보리',
+    activityRegionIds: ['locality-id'],
+    availableTimeSlots: loginResponse.guardian.availableTimeSlots,
+  });
+  expect(router.back).toHaveBeenCalledTimes(1);
+  expect(alert).not.toHaveBeenCalled();
+
+  show('again');
+  expect(nicknameValue()).toBe('새보리');
+});
+
+test('취소하면 요청을 보내지 않고 원래 값이 남는다', async () => {
+  const { fetchMock } = await openEdit();
+  input('닉네임', '바꾸는 중');
+  press('취소');
+
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(router.back).toHaveBeenCalledTimes(1);
+  show('again');
+  expect(nicknameValue()).toBe('보리네');
+});
+
+test('성별이 없는 계정은 개인으로 바꿀 때만 성별을 고르고 안내를 본다', async () => {
+  const { fetchMock } = await openEdit({ profileType: 'couple', gender: null });
+  expect(text()).not.toContain('성별');
+
+  press('개인');
+  expect(text()).toContain('한 번 설정한 성별은 바꿀 수 없어요.');
+  await act(async () => press('저장'));
+  expect(text()).toContain('성별을 선택해 주세요.');
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+
+  press('남성');
+  fetchMock.mockResolvedValueOnce(
+    json(edited({ profileType: 'individual', gender: 'male' })),
+  );
+  await act(async () => press('저장'));
+  expect(patchBody(fetchMock)).toMatchObject({
+    profileType: 'individual',
+    gender: 'male',
+  });
+});
+
+test('저장된 성별은 활성으로 보이고 반대 성별은 비활성이라 고를 수 없다', async () => {
+  const { fetchMock } = await openEdit();
+  const radio = (label: string) =>
+    screen.root.findAll(
+      (node) =>
+        node.props.accessibilityRole === 'radio' &&
+        node.props.accessibilityLabel === label &&
+        typeof node.type === 'string',
+    )[0];
+  expect(radio('여성').props.accessibilityState).toMatchObject({
+    checked: true,
+    disabled: false,
+  });
+  expect(radio('남성').props.accessibilityState).toMatchObject({
+    checked: false,
+    disabled: true,
+  });
+  expect(text()).not.toContain('한 번 설정한 성별은 바꿀 수 없어요.');
+
+  fetchMock.mockResolvedValueOnce(json(edited({})));
+  await act(async () => press('저장'));
+  expect(patchBody(fetchMock).gender).toBe('female');
+});
+
+test('커플로 바꾸면 성별 없이 보내고 저장된 성별은 서버가 보존한다', async () => {
+  const { fetchMock } = await openEdit();
+  press('커플');
+  expect(text()).not.toContain('한 번 설정한 성별은 바꿀 수 없어요.');
+
+  fetchMock.mockResolvedValueOnce(
+    json(edited({ profileType: 'couple', gender: 'female' })),
+  );
+  await act(async () => press('저장'));
+  expect(patchBody(fetchMock)).not.toHaveProperty('gender');
+  expect(patchBody(fetchMock).profileType).toBe('couple');
+});
+
+test('쉬는 중으로 저장하면 지역·시간을 보내지 않고 선택기만 숨긴다', async () => {
+  const { fetchMock } = await openEdit();
+  press('쉬는 중');
+  expect(text()).not.toContain('활동 가능한 시간');
+
+  fetchMock.mockResolvedValueOnce(json(edited({ discoveryStatus: 'paused' })));
+  await act(async () => press('저장'));
+  const body = patchBody(fetchMock);
+  expect(body.discoveryStatus).toBe('paused');
+  expect(body).not.toHaveProperty('activityRegionIds');
+  expect(body).not.toHaveProperty('availableTimeSlots');
+});
+
+test('쉬는 중으로 바꿨다가 찾는 중으로 돌리면 지역·시간이 그대로 보인다', async () => {
+  await openEdit();
+  press('쉬는 중');
+  press('찾는 중');
+  expect(text()).toContain('연남동');
+  expect(text()).toContain('09:00');
+});
+
+test('GENDER_CHANGE_NOT_ALLOWED는 알리고 다시 조회하며 자동으로 다시 보내지 않는다', async () => {
+  const { fetchMock, alert } = await openEdit({
+    profileType: 'couple',
+    gender: null,
+  });
+  press('개인');
+  press('여성');
+  fetchMock.mockResolvedValueOnce(problem(409, 'GENDER_CHANGE_NOT_ALLOWED'));
+  fetchMock.mockResolvedValueOnce(
+    json(edited({ profileType: 'couple', gender: 'male' })),
+  );
+  await act(async () => press('저장'));
+
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(fetchMock.mock.calls[2][1]?.method ?? 'GET').toBe('GET');
+  expect(alert).toHaveBeenCalledWith(
+    '성별이 이미 저장되어 있어요',
+    expect.any(String),
+  );
+  expect(router.back).not.toHaveBeenCalled();
+  expect(nicknameValue()).toBe('보리네');
+  expect(
+    screen.root.findAll(
+      (node) =>
+        typeof node.type === 'string' &&
+        node.props.accessibilityLabel === '여성' &&
+        node.props.accessibilityState?.disabled === true,
+    ).length,
+  ).toBeGreaterThan(0);
+});
+
+test('서버가 닉네임 형식 오류를 보내면 필드에 보이고 입력이 남는다', async () => {
+  const { fetchMock } = await openEdit();
+  input('닉네임', '중복닉');
+  fetchMock.mockResolvedValueOnce(
+    problem(400, 'VALIDATION_FAILED', [
+      { field: 'nickname', reason: '닉네임 형식이 올바르지 않아요.' },
+    ]),
+  );
+  await act(async () => press('저장'));
+
+  expect(text()).toContain('닉네임 형식이 올바르지 않아요.');
+  expect(nicknameValue()).toBe('중복닉');
+  expect(router.back).not.toHaveBeenCalled();
+});
+
+test('닉네임이 이미 사용 중이면 닉네임 칸에 알리고 다시 조회하지 않는다', async () => {
+  const { fetchMock } = await openEdit();
+  input('닉네임', '중복닉');
+  fetchMock.mockResolvedValueOnce(problem(409, 'NICKNAME_ALREADY_EXISTS'));
+  await act(async () => press('저장'));
+
+  expect(text()).toContain('이미 사용 중인 닉네임이에요.');
+  expect(nicknameValue()).toBe('중복닉');
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(router.back).not.toHaveBeenCalled();
+});
+
+test('다른 409(STATE_CONFLICT)는 성별 안내 없이 저장 실패로 안내한다', async () => {
+  const { fetchMock, alert } = await openEdit();
+  fetchMock.mockResolvedValueOnce(problem(409, 'STATE_CONFLICT'));
+  await act(async () => press('저장'));
+  expect(alert).toHaveBeenCalledWith('저장하지 못했어요', expect.any(String));
+  expect(alert).not.toHaveBeenCalledWith(
+    '성별이 이미 저장되어 있어요',
+    expect.any(String),
+  );
+});
+
+test('닉네임이 너무 짧으면 요청을 보내지 않는다', async () => {
+  const { fetchMock } = await openEdit();
+  input('닉네임', '가');
+  await act(async () => press('저장'));
+  expect(text()).toContain('닉네임은 2~20자로 입력해 주세요.');
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test('통신 실패는 알리고 입력을 남겨 같은 요청을 다시 보낼 수 있다', async () => {
+  const { fetchMock, alert } = await openEdit();
+  input('닉네임', '새보리');
+  fetchMock.mockRejectedValueOnce(new TypeError('Network request failed'));
+  await act(async () => press('저장'));
+  expect(alert).toHaveBeenCalledWith('저장하지 못했어요', expect.any(String));
+  expect(nicknameValue()).toBe('새보리');
+  expect(router.back).not.toHaveBeenCalled();
+
+  fetchMock.mockResolvedValueOnce(json(edited({ nickname: '새보리' })));
+  await act(async () => press('저장'));
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(patchBody(fetchMock, 2)).toEqual(patchBody(fetchMock, 1));
+  expect(router.back).toHaveBeenCalledTimes(1);
+});
+
+test('계약과 다른 2xx 응답은 저장 실패로 안내한다', async () => {
+  const { fetchMock, alert } = await openEdit();
+  fetchMock.mockResolvedValueOnce(json({ nickname: '모양이 틀려요' }));
+  await act(async () => press('저장'));
+  expect(alert).toHaveBeenCalledWith('저장하지 못했어요', expect.any(String));
+  expect(router.back).not.toHaveBeenCalled();
+});
+
+/** 수정 화면만 없앤다. 내 정보로 돌아가거나 스와이프로 나가는 것과 같다. */
+function leaveScreen() {
+  act(() => {
+    screen.update(
+      <SessionProvider>
+        <SpinnerProvider>{null}</SpinnerProvider>
+      </SessionProvider>,
+    );
+  });
+}
+
+test('저장 실패 뒤 화면을 떠나면 내 정보를 한 번 다시 조회한다', async () => {
+  const { fetchMock } = await openEdit();
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await act(async () => press('저장'));
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+
+  fetchMock.mockResolvedValueOnce(json(edited({ nickname: '서버 값' })));
+  press('취소');
+  leaveScreen();
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(fetchMock.mock.calls[2][0]).toBe(ME);
+  expect(router.back).toHaveBeenCalledTimes(1);
+});
+
+test('저장 실패 뒤 스와이프로 나가도 내 정보를 다시 조회한다', async () => {
+  const { fetchMock } = await openEdit();
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await act(async () => press('저장'));
+
+  fetchMock.mockResolvedValueOnce(json(edited({})));
+  leaveScreen();
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(fetchMock.mock.calls[2][0]).toBe(ME);
+});
+
+test('저장 중에 화면을 떠나면 내 정보를 다시 조회한다', async () => {
+  const { fetchMock } = await openEdit();
+  fetchMock.mockReturnValueOnce(new Promise(() => {}));
+  act(() => {
+    press('저장');
+  });
+  fetchMock.mockResolvedValueOnce(json(edited({})));
+  leaveScreen();
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(fetchMock.mock.calls[2][0]).toBe(ME);
+});
+
+test('저장에 성공하고 나가면 다시 조회하지 않는다', async () => {
+  const { fetchMock } = await openEdit();
+  fetchMock.mockResolvedValueOnce(json(edited({})));
+  await act(async () => press('저장'));
+  leaveScreen();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+test('아무것도 보내지 않고 나가면 다시 조회하지 않는다', async () => {
+  const { fetchMock } = await openEdit();
+  press('취소');
+  leaveScreen();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test('저장 중에 다시 눌러도 요청은 한 번이다', async () => {
+  const { fetchMock } = await openEdit();
+  fetchMock.mockReturnValueOnce(new Promise(() => {}));
+  act(() => {
+    press('저장');
+  });
+  press('저장');
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+test('성별 충돌 뒤 내 정보를 불러오지 못하면 불러왔다고 알리지 않고 나갈 때 다시 조회한다', async () => {
+  const { fetchMock, alert } = await openEdit({
+    profileType: 'couple',
+    gender: null,
+  });
+  press('개인');
+  press('여성');
+  fetchMock.mockResolvedValueOnce(problem(409, 'GENDER_CHANGE_NOT_ALLOWED'));
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await act(async () => press('저장'));
+
+  expect(alert).toHaveBeenCalledTimes(1);
+  expect(alert.mock.calls[0][1]).not.toContain('불러왔어요');
+  expect(alert.mock.calls[0][1]).toContain('불러오지 못했어요');
+
+  fetchMock.mockResolvedValueOnce(json(edited({})));
+  leaveScreen();
+  expect(fetchMock).toHaveBeenCalledTimes(4);
+  expect(fetchMock.mock.calls[3][0]).toBe(ME);
+});
+
+test('저장이 401로 세션을 끝내면 안내를 겹치지 않고 로그인으로 보낸다', async () => {
+  const { fetchMock, alert } = await openEdit();
+  fetchMock.mockResolvedValueOnce(problem(401, 'AUTH_TOKEN_INVALID'));
+  await act(async () => press('저장'));
+
+  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+  expect(alert).not.toHaveBeenCalled();
+  expect(router.back).not.toHaveBeenCalled();
+});
