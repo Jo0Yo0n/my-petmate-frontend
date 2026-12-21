@@ -82,7 +82,7 @@ JS/TS 화면 코드는 Metro가 개발 중 기기로 전달한다. 네이티브 
 
 ### development build 만들기
 
-1. `app.json`의 `ios.bundleIdentifier`와 `expo-build-properties`의 `ios.enableSceneSupport`를 쓴다. iOS 27 시뮬레이터는 UIScene을 쓰지 않는 SDK 57 빌드를 시작 직후 종료한다. SDK 58 이상으로 올리면 이 설정을 지운다.
+1. `app.json`에 `ios.bundleIdentifier`를 정하고 `expo-build-properties`의 `ios.enableSceneSupport`를 켠다. 켜지 않으면 iOS 27 시뮬레이터가 SDK 57 빌드를 시작 직후 종료한다. SDK 58 이상은 기본으로 UIScene을 쓰므로 이 설정을 지운다.
 2. 로케일을 UTF-8로 지정해 빌드한다. 지정하지 않으면 CocoaPods가 인코딩 오류로 실패한다.
 
    ```bash
