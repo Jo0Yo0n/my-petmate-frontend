@@ -79,6 +79,8 @@ export function createAuthSession() {
   let closing = false;
   // 탈퇴 요청이 진행 중이면 그 Promise. 중복 호출은 같은 결과를 받는다.
   let withdrawing: Promise<WithdrawOutcome> | null = null;
+  // 서버가 탈퇴를 끝냈지만 기기 정리가 남은 세션의 세대. 없으면 정리할 것이 없다.
+  let withdrawnGeneration: number | null = null;
   const listeners = new Set<() => void>();
 
   function publish(next: Session | null) {
@@ -297,21 +299,27 @@ export function createAuthSession() {
     }
   }
 
-  /**
-   * 탈퇴 성공 뒤 기기 refresh token을 지우고 세션을 끝낸다. 지웠으면 true다.
-   * 서버는 이미 모든 refresh를 폐기했다. 지우지 못하면 세션을 유지해 다시 시도하게 한다.
-   */
-  async function finishWithdrawal(expected = generation): Promise<boolean> {
+  // 서버가 탈퇴를 끝낸 현재 세션의 기기 refresh token을 지우고 세션을 끝낸다.
+  // 지우지 못하면 세션을 유지하고 'cleanup-failed'로 돌려보내 withdraw()를 다시 부르게 한다.
+  async function finishWithdrawal(expected: number): Promise<WithdrawOutcome> {
     try {
       await deleteRefreshToken();
     } catch {
-      return false;
+      return 'cleanup-failed';
     }
+    withdrawnGeneration = null;
     end(expected, WITHDRAWN_BY_USER);
-    return true;
+    return 'done';
   }
 
   async function runWithdrawal(): Promise<WithdrawOutcome> {
+    // 서버 탈퇴는 끝났고 기기 정리만 남은 재시도다. 탈퇴 요청은 다시 보내지 않는다.
+    // 그사이 세션이 바뀌었다면 남은 정리는 의미가 없으므로 버리고 새로 시작한다.
+    if (withdrawnGeneration === generation) {
+      return finishWithdrawal(withdrawnGeneration);
+    }
+    withdrawnGeneration = null;
+
     const started = generation;
     const result = await request('/api/guardians/me/withdraw', {
       method: 'POST',
@@ -321,10 +329,14 @@ export function createAuthSession() {
       return 'session-ended';
     }
     if (result.kind !== 'empty') return 'unclear';
-    return (await finishWithdrawal(started)) ? 'done' : 'cleanup-failed';
+    withdrawnGeneration = started;
+    return finishWithdrawal(started);
   }
 
-  /** POST /api/guardians/me/withdraw를 body 없이 한 번 보낸다. 진행 중이면 같은 요청을 함께 쓴다. */
+  /**
+   * 탈퇴한다. POST /api/guardians/me/withdraw를 body 없이 보내고 성공하면 기기를 정리한다.
+   * 'cleanup-failed' 뒤에 다시 부르면 기기 정리만 다시 한다. 진행 중이면 같은 요청을 함께 쓴다.
+   */
   function withdraw(): Promise<WithdrawOutcome> {
     if (withdrawing) return withdrawing;
     const promise = runWithdrawal().finally(() => {
@@ -347,7 +359,6 @@ export function createAuthSession() {
     request,
     logout,
     withdraw,
-    finishWithdrawal,
   };
 }
 

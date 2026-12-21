@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Redirect, router } from 'expo-router';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Alert,
   Image,
@@ -10,11 +10,11 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import type { components } from '../api/openapi';
 import { useSession } from '../auth/SessionProvider';
 import { DesignIcon } from '../components/DesignIcon';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { Spinner } from '../components/Spinner';
-import type { components } from '../api/openapi';
 
 const profileTypes = { individual: '개인', couple: '커플', family: '가족' };
 const days = {
@@ -28,8 +28,7 @@ const days = {
 };
 
 export default function ProfileScreen() {
-  const { guardian, loadGuardian, logout, withdraw, finishWithdrawal } =
-    useSession();
+  const { guardian, loadGuardian, logout, withdraw } = useSession();
   const [status, setStatus] = useState<'loading' | 'error' | 'ready'>(
     'loading',
   );
@@ -88,26 +87,12 @@ export default function ProfileScreen() {
         ],
       );
     } else if (outcome === 'cleanup-failed') {
-      retryCleanup();
+      Alert.alert(
+        '기기 정리 실패',
+        '탈퇴는 끝났지만 이 기기의 로그인 정보를 지우지 못했어요. 다시 시도해 주세요.',
+        [{ text: '다시 시도', onPress: runWithdraw }],
+      );
     }
-  }
-
-  function retryCleanup() {
-    Alert.alert(
-      '기기 정리 실패',
-      '탈퇴는 끝났지만 이 기기의 로그인 정보를 지우지 못했어요. 다시 시도해 주세요.',
-      [
-        {
-          text: '다시 시도',
-          onPress: async () => {
-            setIsWithdrawing(true);
-            const cleaned = await finishWithdrawal().catch(() => false);
-            setIsWithdrawing(false);
-            if (!cleaned) retryCleanup();
-          },
-        },
-      ],
-    );
   }
 
   function confirmWithdraw() {

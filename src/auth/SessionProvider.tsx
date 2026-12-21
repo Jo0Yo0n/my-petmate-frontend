@@ -92,8 +92,6 @@ type Auth = {
   ) => Promise<ProfileUpdateOutcome>;
   logout: () => Promise<boolean>;
   withdraw: () => Promise<WithdrawOutcome>;
-  // 탈퇴 뒤 기기 정리만 다시 시도한다. 정리했으면 true다.
-  finishWithdrawal: () => Promise<boolean>;
   login: (
     credentials: LoginRequest,
     signal: AbortSignal,
@@ -482,7 +480,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   const withdraw = useCallback(() => auth.withdraw(), [auth]);
-  const finishWithdrawal = useCallback(() => auth.finishWithdrawal(), [auth]);
 
   return (
     <SessionContext.Provider
@@ -505,7 +502,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         updateProfile,
         logout,
         withdraw,
-        finishWithdrawal,
       }}
     >
       {children}
