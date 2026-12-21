@@ -12,12 +12,13 @@
     "openapi:generate": "npm exec --yes --package=openapi-typescript@7.13.0 --package=typescript@5.9.3 -- openapi-typescript ../my-petmate-server/docs/openapi.yaml -o src/api/openapi.d.ts"
   },
   "dependencies": {
-    "expo": "~57.0.31",
+    "expo": "~57.0.34",
+    "expo-build-properties": "~57.0.24",
     "expo-constants": "~57.0.22",
     "expo-glass-effect": "~57.0.5",
-    "expo-image-picker": "~57.0.20",
-    "expo-linking": "~57.0.13",
-    "expo-router": "~57.0.29",
+    "expo-image-picker": "~57.0.22",
+    "expo-linking": "~57.0.14",
+    "expo-router": "~57.0.32",
     "expo-secure-store": "~57.0.4",
     "expo-status-bar": "~57.0.1",
     "react": "19.2.3",
