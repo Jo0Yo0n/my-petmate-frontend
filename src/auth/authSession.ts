@@ -32,6 +32,13 @@ export function problemKey(result: AuthorizedResult): string | undefined {
 const EXPIRED = '401 AUTH_TOKEN_EXPIRED';
 
 export const REFRESH_STORE_FAILED = 'REFRESH_STORE_FAILED';
+// 사용자가 직접 탈퇴해 세션이 끝났다. 거부 응답이 아니라 endedBy에 남기는 사유다.
+export const WITHDRAWN_BY_USER = 'WITHDRAWN_BY_USER';
+
+// 'unclear'는 통신 실패·5xx·계약과 다른 응답이다. 탈퇴 여부를 단정하지 않는다.
+// 'cleanup-failed'는 서버는 탈퇴를 끝냈지만 기기의 토큰을 지우지 못했다는 뜻이다.
+export type WithdrawOutcome =
+  'done' | 'cleanup-failed' | 'unclear' | 'session-ended';
 
 // 이 응답을 받으면 갱신 없이 세션을 끝낸다.
 const sessionRejections = new Set([
@@ -70,6 +77,10 @@ export function createAuthSession() {
   let renewing: { generation: number; promise: Promise<Renewal> } | null = null;
   // 로그아웃 진행 중이면 true. 새 보호 요청과 새 갱신을 막는다.
   let closing = false;
+  // 탈퇴 요청이 진행 중이면 그 Promise. 중복 호출은 같은 결과를 받는다.
+  let withdrawing: Promise<WithdrawOutcome> | null = null;
+  // 서버가 탈퇴를 끝냈지만 기기 정리가 남은 세션의 세대. 없으면 정리할 것이 없다.
+  let withdrawnGeneration: number | null = null;
   const listeners = new Set<() => void>();
 
   function publish(next: Session | null) {
@@ -288,6 +299,53 @@ export function createAuthSession() {
     }
   }
 
+  // 서버가 탈퇴를 끝낸 현재 세션의 기기 refresh token을 지우고 세션을 끝낸다.
+  // 지우지 못하면 세션을 유지하고 'cleanup-failed'로 돌려보내 withdraw()를 다시 부르게 한다.
+  async function finishWithdrawal(expected: number): Promise<WithdrawOutcome> {
+    try {
+      await deleteRefreshToken();
+    } catch {
+      return 'cleanup-failed';
+    }
+    withdrawnGeneration = null;
+    end(expected, WITHDRAWN_BY_USER);
+    return 'done';
+  }
+
+  async function runWithdrawal(): Promise<WithdrawOutcome> {
+    // 서버 탈퇴는 끝났고 기기 정리만 남은 재시도다. 탈퇴 요청은 다시 보내지 않는다.
+    // 그사이 세션이 바뀌었다면 남은 정리는 의미가 없으므로 버리고 새로 시작한다.
+    if (withdrawnGeneration === generation) {
+      return finishWithdrawal(withdrawnGeneration);
+    }
+    withdrawnGeneration = null;
+
+    const started = generation;
+    const result = await request('/api/guardians/me/withdraw', {
+      method: 'POST',
+    });
+    // 거부로 세션이 끝났다면 안내는 endedBy에 남아 있다.
+    if (result.kind === 'session-ended' || started !== generation) {
+      return 'session-ended';
+    }
+    if (result.kind !== 'empty') return 'unclear';
+    withdrawnGeneration = started;
+    return finishWithdrawal(started);
+  }
+
+  /**
+   * 탈퇴한다. POST /api/guardians/me/withdraw를 body 없이 보내고 성공하면 기기를 정리한다.
+   * 'cleanup-failed' 뒤에 다시 부르면 기기 정리만 다시 한다. 진행 중이면 같은 요청을 함께 쓴다.
+   */
+  function withdraw(): Promise<WithdrawOutcome> {
+    if (withdrawing) return withdrawing;
+    const promise = runWithdrawal().finally(() => {
+      if (withdrawing === promise) withdrawing = null;
+    });
+    withdrawing = promise;
+    return promise;
+  }
+
   return {
     subscribe,
     getSession,
@@ -300,6 +358,7 @@ export function createAuthSession() {
     refresh,
     request,
     logout,
+    withdraw,
   };
 }
 

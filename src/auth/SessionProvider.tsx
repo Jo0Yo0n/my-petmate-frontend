@@ -17,6 +17,8 @@ import {
   REFRESH_STORE_FAILED,
   type Session,
   type Tokens,
+  WITHDRAWN_BY_USER,
+  type WithdrawOutcome,
 } from './authSession';
 import {
   deleteRefreshToken,
@@ -89,6 +91,7 @@ type Auth = {
     signal: AbortSignal,
   ) => Promise<ProfileUpdateOutcome>;
   logout: () => Promise<boolean>;
+  withdraw: () => Promise<WithdrawOutcome>;
   login: (
     credentials: LoginRequest,
     signal: AbortSignal,
@@ -175,6 +178,7 @@ const profileConflicts = new Map<string, FieldError>([
 ]);
 
 const sessionEnded = '세션이 종료됐어요. 다시 로그인해 주세요.';
+export const FAREWELL_NOTICE = '아쉽지만, 다음에 또 만나요.';
 
 // 이 목록에 있는 status·code 조합만 "복원 불가"로 확정한다.
 const accountRejections: [string, string][] = [
@@ -194,6 +198,7 @@ const protectedRejections = new Map([
   ...meRejections,
   ['401 AUTH_REFRESH_INVALID', sessionEnded],
   [REFRESH_STORE_FAILED, storeFailure],
+  [WITHDRAWN_BY_USER, FAREWELL_NOTICE],
 ]);
 
 async function discardRefreshToken(): Promise<boolean> {
@@ -474,6 +479,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return auth.logout();
   }
 
+  const withdraw = useCallback(() => auth.withdraw(), [auth]);
+
   return (
     <SessionContext.Provider
       value={{
@@ -494,6 +501,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         loadGuardian,
         updateProfile,
         logout,
+        withdraw,
       }}
     >
       {children}

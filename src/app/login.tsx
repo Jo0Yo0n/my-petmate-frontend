@@ -4,7 +4,7 @@ import { BrandWordmark } from '../components/BrandWordmark';
 import { AuthSwitch } from '../components/AuthSwitch';
 import { AuthHeading } from '../components/AuthHeading';
 import { Spinner } from '../components/Spinner';
-import { useSession } from '../auth/SessionProvider';
+import { FAREWELL_NOTICE, useSession } from '../auth/SessionProvider';
 import { normalizeEmail, validateEmail } from '../auth/validation';
 import { useEffect, useRef, useState } from 'react';
 import { Redirect, router } from 'expo-router';
@@ -38,7 +38,10 @@ export default function LoginScreen() {
   useEffect(() => {
     if (!sessionNotice || noticeShown.current) return;
     noticeShown.current = true;
-    Alert.alert('로그인 필요', sessionNotice);
+    Alert.alert(
+      sessionNotice === FAREWELL_NOTICE ? '탈퇴 완료' : '로그인 필요',
+      sessionNotice,
+    );
     clearSessionNotice();
   }, [sessionNotice, clearSessionNotice]);
 
