@@ -32,6 +32,13 @@ export function problemKey(result: AuthorizedResult): string | undefined {
 const EXPIRED = '401 AUTH_TOKEN_EXPIRED';
 
 export const REFRESH_STORE_FAILED = 'REFRESH_STORE_FAILED';
+// 사용자가 직접 탈퇴해 세션이 끝났다. 거부 응답이 아니라 endedBy에 남기는 사유다.
+export const WITHDRAWN_BY_USER = 'WITHDRAWN_BY_USER';
+
+// 'unclear'는 통신 실패·5xx·계약과 다른 응답이다. 탈퇴 여부를 단정하지 않는다.
+// 'cleanup-failed'는 서버는 탈퇴를 끝냈지만 기기의 토큰을 지우지 못했다는 뜻이다.
+export type WithdrawOutcome =
+  'done' | 'cleanup-failed' | 'unclear' | 'session-ended';
 
 // 이 응답을 받으면 갱신 없이 세션을 끝낸다.
 const sessionRejections = new Set([
@@ -70,6 +77,8 @@ export function createAuthSession() {
   let renewing: { generation: number; promise: Promise<Renewal> } | null = null;
   // 로그아웃 진행 중이면 true. 새 보호 요청과 새 갱신을 막는다.
   let closing = false;
+  // 탈퇴 요청이 진행 중이면 그 Promise. 중복 호출은 같은 결과를 받는다.
+  let withdrawing: Promise<WithdrawOutcome> | null = null;
   const listeners = new Set<() => void>();
 
   function publish(next: Session | null) {
@@ -288,6 +297,43 @@ export function createAuthSession() {
     }
   }
 
+  /**
+   * 탈퇴 성공 뒤 기기 refresh token을 지우고 세션을 끝낸다. 지웠으면 true다.
+   * 서버는 이미 모든 refresh를 폐기했다. 지우지 못하면 세션을 유지해 다시 시도하게 한다.
+   */
+  async function finishWithdrawal(expected = generation): Promise<boolean> {
+    try {
+      await deleteRefreshToken();
+    } catch {
+      return false;
+    }
+    end(expected, WITHDRAWN_BY_USER);
+    return true;
+  }
+
+  async function runWithdrawal(): Promise<WithdrawOutcome> {
+    const started = generation;
+    const result = await request('/api/guardians/me/withdraw', {
+      method: 'POST',
+    });
+    // 거부로 세션이 끝났다면 안내는 endedBy에 남아 있다.
+    if (result.kind === 'session-ended' || started !== generation) {
+      return 'session-ended';
+    }
+    if (result.kind !== 'empty') return 'unclear';
+    return (await finishWithdrawal(started)) ? 'done' : 'cleanup-failed';
+  }
+
+  /** POST /api/guardians/me/withdraw를 body 없이 한 번 보낸다. 진행 중이면 같은 요청을 함께 쓴다. */
+  function withdraw(): Promise<WithdrawOutcome> {
+    if (withdrawing) return withdrawing;
+    const promise = runWithdrawal().finally(() => {
+      if (withdrawing === promise) withdrawing = null;
+    });
+    withdrawing = promise;
+    return promise;
+  }
+
   return {
     subscribe,
     getSession,
@@ -300,6 +346,8 @@ export function createAuthSession() {
     refresh,
     request,
     logout,
+    withdraw,
+    finishWithdrawal,
   };
 }
 

@@ -28,13 +28,16 @@ const days = {
 };
 
 export default function ProfileScreen() {
-  const { guardian, loadGuardian, logout } = useSession();
+  const { guardian, loadGuardian, logout, withdraw, finishWithdrawal } =
+    useSession();
   const [status, setStatus] = useState<'loading' | 'error' | 'ready'>(
     'loading',
   );
   const [attempt, setAttempt] = useState(0);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const logoutPending = useRef(false);
+  const [isWithdrawing, setIsWithdrawing] = useState(false);
+  const withdrawPending = useRef(false);
   const isAuthenticated = guardian !== null;
 
   useEffect(() => {
@@ -65,6 +68,57 @@ export default function ProfileScreen() {
       { text: '취소', style: 'cancel' },
       { text: '다시 시도', onPress: runLogout },
     ]);
+  }
+
+  async function runWithdraw() {
+    if (withdrawPending.current) return;
+    withdrawPending.current = true;
+    setIsWithdrawing(true);
+    const outcome = await withdraw().catch(() => 'unclear' as const);
+    withdrawPending.current = false;
+    setIsWithdrawing(false);
+    // done은 로그인 화면이, session-ended는 로그인 화면의 안내가 이어받는다.
+    if (outcome === 'unclear') {
+      Alert.alert(
+        '탈퇴 결과를 확인하지 못했어요',
+        '탈퇴가 처리됐는지 알 수 없어요. 다시 시도해 주세요.',
+        [
+          { text: '닫기', style: 'cancel' },
+          { text: '다시 시도', onPress: runWithdraw },
+        ],
+      );
+    } else if (outcome === 'cleanup-failed') {
+      retryCleanup();
+    }
+  }
+
+  function retryCleanup() {
+    Alert.alert(
+      '기기 정리 실패',
+      '탈퇴는 끝났지만 이 기기의 로그인 정보를 지우지 못했어요. 다시 시도해 주세요.',
+      [
+        {
+          text: '다시 시도',
+          onPress: async () => {
+            setIsWithdrawing(true);
+            const cleaned = await finishWithdrawal().catch(() => false);
+            setIsWithdrawing(false);
+            if (!cleaned) retryCleanup();
+          },
+        },
+      ],
+    );
+  }
+
+  function confirmWithdraw() {
+    Alert.alert(
+      '탈퇴',
+      '탈퇴하면 계정을 복구할 수 없고 더 이상 이 계정으로 접근할 수 없어요. 탈퇴할까요?',
+      [
+        { text: '취소', style: 'cancel' },
+        { text: '탈퇴', style: 'destructive', onPress: runWithdraw },
+      ],
+    );
   }
 
   function confirmLogout() {
@@ -105,7 +159,7 @@ export default function ProfileScreen() {
           accessibilityRole="button"
           accessibilityLabel="로그아웃"
           onPress={confirmLogout}
-          disabled={isLoggingOut}
+          disabled={isLoggingOut || isWithdrawing}
           style={({ pressed }) => [
             styles.logout,
             pressed && styles.logoutPressed,
@@ -113,9 +167,23 @@ export default function ProfileScreen() {
         >
           <Text style={styles.logoutText}>로그아웃</Text>
         </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="탈퇴"
+          onPress={confirmWithdraw}
+          disabled={isLoggingOut || isWithdrawing}
+          style={({ pressed }) => [
+            styles.logout,
+            pressed && styles.logoutPressed,
+          ]}
+        >
+          <Text style={styles.withdrawText}>탈퇴</Text>
+        </Pressable>
       </ScrollView>
       {isLoggingOut ? (
         <Spinner label="로그아웃 중이에요" />
+      ) : isWithdrawing ? (
+        <Spinner label="탈퇴 처리 중이에요" />
       ) : status === 'loading' ? (
         <Spinner label="내 정보를 불러오는 중이에요" />
       ) : null}
@@ -252,6 +320,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   logoutPressed: { backgroundColor: '#F7EDD0' },
+  withdrawText: { color: '#A3412D', fontSize: 15, fontWeight: '600' },
   logoutText: { color: '#6C6457', fontSize: 15, fontWeight: '600' },
   photo: {
     width: 72,
