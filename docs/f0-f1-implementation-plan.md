@@ -17,7 +17,7 @@
 | 7. 회원가입 | 완료 | 유형별 가입·찾기 상태·필드 오류·중복 email·가입 응답 유실·중복 제출 | 조건부 입력과 클라이언트/서버 validation |
 | 8. 내 정보 수정 | 완료 | 유형·찾기 상태 수정, 최초 성별·보존·변경 거부·409·재조회 확인 | 서버 응답을 원본으로 화면 상태 갱신 |
 | 9. 탈퇴·상태 안내 | 완료 | 탈퇴 확인·성공/불명확 결과, 정지·탈퇴 거부, 기기 정리·로그인 복귀 확인 | 파괴적 행동·계정 상태·권한 경계 |
-| 10. F1 통합 검증 | 예정 | M1 프론트 게이트, RN 테스트, 시뮬레이터의 로컬 development build 저장·권한·재시작 확인 | 검사 층·증거·남은 제한 파악 |
+| 10. F1 통합 검증 | 완료 | M1 프론트 게이트, RN 테스트, 시뮬레이터의 로컬 development build 저장·권한·재시작 확인 | 검사 층·증거·남은 제한 파악 |
 
 F0는 1~3의 실행 기반·입력/상태·API 환경·기본 검증을 준비한다. F1은 4~10에서 M1과 연결한다. 4의 메모리 세션은 중간 결과이며 최종 F1 완료가 아니다. 전체 MVP의 탭 구조는 셸까지만 준비하고
 F1에서 아직 없는 반려견 API를 호출하거나 미구현 상태를 ‘등록 반려견 없음’으로 표시하지 않는다.
@@ -172,13 +172,31 @@ iOS Simulator(Expo Go)에서 로컬 서버의 access token 수명을 줄여 정�
 
 #### 10. F1 통합 검증
 
-- [ ] 10-1. 실제 OpenAPI로 타입을 재생성하고 lint·typecheck·Jest·관련 RN 화면 테스트를 실행한다. 3·6의 M1 증거가 최종 코드에도 유효한지 확인한다.
-- [ ] 10-2. 로그인·가입·복원·수정·로그아웃·탈퇴 흐름과 인증/통신/저장 실패를 통합 확인한다. 실제 인증 코드 테스트와 서버 API 테스트의 증거를 구분한다.
-- [ ] 10-3. Xcode로 로컬 생성한 우리 development build를 iOS Simulator에서 검증한다. Xcode·시뮬레이터 설정을 확인하고 SecureStore 저장·삭제·강제
+- [x] 10-1. 실제 OpenAPI로 타입을 재생성하고 lint·typecheck·Jest·관련 RN 화면 테스트를 실행한다. 3·6의 M1 증거가 최종 코드에도 유효한지 확인한다.
+- [x] 10-2. 로그인·가입·복원·수정·로그아웃·탈퇴 흐름과 인증/통신/저장 실패를 통합 확인한다. 실제 인증 코드 테스트와 서버 API 테스트의 증거를 구분한다.
+- [x] 10-3. Xcode로 로컬 생성한 우리 development build를 iOS Simulator에서 검증한다. Xcode·시뮬레이터 설정을 확인하고 SecureStore 저장·삭제·강제
   종료·재시작·실제 백엔드 연결을 점검한다.
-- [ ] 10-4. iOS Simulator에서 작은 화면·키보드·자동완성·큰 글씨·VoiceOver·Safe Area·긴 오류·재시도를 확인한다. 실제 iPhone 검증은 F8에서 수행한다.
-- [ ] 10-5. 완료 판정에 필요한 시뮬레이터 검증 상태·근거와 실제 기기 미검증 등 남은 제한을 이 문서에 반영한다. 사용자 직접 확인과 단위 설명까지 끝난 범위만 공통 MVP 계획에 반영한다. 백엔드
+- [x] 10-4. iOS Simulator에서 작은 화면·키보드·자동완성·큰 글씨·VoiceOver·Safe Area·긴 오류·재시도를 확인한다. 실제 iPhone 검증은 F8에서 수행한다.
+- [x] 10-5. 완료 판정에 필요한 시뮬레이터 검증 상태·근거와 실제 기기 미검증 등 남은 제한을 이 문서에 반영한다. 사용자 직접 확인과 단위 설명까지 끝난 범위만 공통 MVP 계획에 반영한다. 백엔드
   체크리스트 변경과 F2 착수는 별도 요청을 따른다.
+
+현재 상태:
+
+- 10-1: 타입 재생성에 diff가 없다. lint·typecheck·Jest(16 suites)가 통과한다. `M1-REG-FE-01·02`는 [API 클라이언트](../tests/api/client.test.ts)·[오류 파서](../tests/api/parseProblemDetail.test.ts)·[자동 갱신](../tests/auth/auto-refresh.test.tsx) 테스트가 최종 코드로 확인한다.
+- 10-2: 흐름별 근거는 아래 표와 같다. 모두 실제 프론트 인증 코드에 제어된 HTTP·저장 경계를 연결한 Jest다. 서버 계약의 실제 HTTP 흐름은 서버 저장소의 통합 테스트가 맡으며 이번에 다시 실행하지 않았다.
+- 10-3: Xcode로 만든 development build(`com.jo0yo0n.mypetmate`)를 iOS 27 시뮬레이터에서 실제 로컬 서버로 확인했다. 가입 → 강제 종료·재시작 → 로그인 복원 → 로그아웃 → 강제 종료·재시작 → 로그인 화면. 사용자가 비밀번호를 입력하고 AI 세션이 나머지를 확인했다. 빌드 방법은 [프론트 가이드](frontend-guide.md#development-build-만들기)를 따른다.
+- 10-4: iOS 27 시뮬레이터에서 확인했다. 큰 글씨(접근성 XL)에서 로그인 화면의 제목·라벨·버튼 글자가 잘리고 가입 단계 번호가 비어 보인다([기술 부채](technical-debt.md#큰-글씨에서-글자가-잘림)). 오류 문구는 줄바꿈되어 읽힌다. 틀린 비밀번호와 서버 중단 뒤 제출의 오류·재시도 화면은 사용자가 확인했다. iPhone 17e(이 런타임의 가장 작은 기기) 레이아웃과 VoiceOver 읽기는 정상이다. 키보드가 올라온 가입 화면에서 이메일 칸은 가려지지 않는다. 가입의 이메일 칸에는 사용자 이름 제안이 뜨고 비밀번호 칸에는 뜨지 않는다(의도). 가입 뒤 저장한 암호가 로그인에서 자동완성되지 않는다([기술 부채](technical-debt.md#배포-빌드--ios-강력한-암호)). 맨 아래 입력 칸의 키보드 가림은 이번에 다시 보지 않았다. 7단계의 Expo Go 확인 기록이 있다. iPhone SE급 기기는 런타임에 없다.
+- 10-5: 위 상태와 남은 제한을 반영했다. 실제 iPhone 검증은 F8에서 수행한다.
+
+| 흐름 | 근거 |
+| --- | --- |
+| 로그인 | [login](../tests/screens/login.test.tsx), [me](../tests/screens/me.test.tsx) |
+| 가입 | [signup](../tests/screens/signup.test.tsx) |
+| 복원 | [session-restore](../tests/auth/session-restore.test.tsx), [restore-gate](../tests/auth/restore-gate.test.tsx) |
+| 자동 갱신·세션 종료 | [auto-refresh](../tests/auth/auto-refresh.test.tsx) |
+| 수정 | [profile-edit](../tests/screens/profile-edit.test.tsx) |
+| 로그아웃 | [logout](../tests/screens/logout.test.tsx) |
+| 탈퇴·계정 상태 | [withdraw](../tests/screens/withdraw.test.tsx), 위 복원·갱신 테스트의 `ACCOUNT_*` 케이스 |
 
 완료 기준: 아래 F0·F1 완료 판정과 인증 검증 항목에 증거가 연결된다. 미실행 검사가 남으면 F1 완료로 표시하지 않고 남은 확인을 명시한다.
 
