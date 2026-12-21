@@ -20,6 +20,10 @@
 
 - [ ] 가입 비밀번호의 강력한 암호 제안은 꺼 둔 상태다. Expo Go에서는 암호를 만들지 못하고 입력이 지워진다. 앱 전용 빌드에 associated domains를 연결한 뒤 `new-password`로 되돌리고 생성·저장을 확인한다.
 
+## 큰 글씨의 가입 단계 번호
+
+- [ ] 접근성 글자 크기를 키우면 가입 화면의 단계 번호("01") 원이 비어 보인다. [SignupChoices.tsx](../src/components/SignupChoices.tsx)의 번호가 고정 크기·줄 높이라 글자가 잘린다. 큰 글씨에서도 번호가 보이게 고친다.
+
 ## 백로그 · 보낸 관심 계약 연동
 
 - [ ] 확정된 OpenAPI의 보낸 관심 조회·취소를 연결한다. 서버 구현 상태는 [M4 계획](https://github.com/Jo0Yo0n/my-petmate-server/blob/main/docs/backend-mvp-plan.md#m4-좋아요와-매칭)을 따른다.

@@ -80,6 +80,18 @@ TanStack Query는 서버 데이터 조회·캐시·재조회, React Hook Form은
 JS/TS 화면 코드는 Metro가 개발 중 기기로 전달한다. 네이티브 설정·의존성 변경에는 재빌드가 필요할 수 있다. Expo Go 실행 성공만으로 우리 앱의 모든 네이티브 설정을 검증했다고 판단하지 않는다. 현재
 단계에서 유료 계정·클라우드 빌드를 시작하지 않는다.
 
+### development build 만들기
+
+1. `app.json`의 `ios.bundleIdentifier`와 `expo-build-properties`의 `ios.enableSceneSupport`를 쓴다. iOS 27 시뮬레이터는 UIScene을 쓰지 않는 SDK 57 빌드를 시작 직후 종료한다. SDK 58 이상으로 올리면 이 설정을 지운다.
+2. 로케일을 UTF-8로 지정해 빌드한다. 지정하지 않으면 CocoaPods가 인코딩 오류로 실패한다.
+
+   ```bash
+   LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 npx expo run:ios
+   ```
+
+3. `ios/`는 `expo prebuild`가 만드는 생성물이라 git에 올리지 않는다. `expo run:ios`가 `package.json`의 `ios` 스크립트를 바꾸면 되돌린다.
+4. 앱을 직접 열 때는 딥링크 확인 창이 쌓이지 않게 `xcrun simctl launch`를 쓴다.
+
 ### 실제 iPhone에서 로컬 API 연결
 
 1. Mac과 iPhone을 서로 통신 가능한 같은 LAN에 연결한다.
