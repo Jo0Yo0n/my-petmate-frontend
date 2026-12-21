@@ -15,7 +15,18 @@
           "microphonePermission": false
         }
       ],
-      "expo-secure-store"
-    ]
+      "expo-secure-store",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "enableSceneSupport": true
+          }
+        }
+      ]
+    ],
+    "ios": {
+      "bundleIdentifier": "com.jo0yo0n.mypetmate"
+    }
   }
 }

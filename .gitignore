@@ -15,8 +15,7 @@ coverage/
 expo-env.d.ts
 
 # Native generated files
-ios/Pods/
-ios/build/
+ios/
 android/.gradle/
 android/build/
 android/app/build/
