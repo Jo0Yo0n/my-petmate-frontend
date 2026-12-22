@@ -220,7 +220,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const loadGuardian = useCallback(
     async (signal: AbortSignal) => {
-      const generation = auth.getGeneration();
+      const generation = auth.store.getState().generation;
       const result = await auth.request('/api/guardians/me', { signal });
       if (signal.aborted) return false;
       if (result.kind === 'success' && isGuardian(result.data)) {
@@ -238,7 +238,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       request: GuardianUpdateRequest,
       signal: AbortSignal,
     ): Promise<ProfileUpdateOutcome> => {
-      const generation = auth.getGeneration();
+      const generation = auth.store.getState().generation;
       const result = await auth.request('/api/guardians/me', {
         method: 'PATCH',
         json: request,
@@ -264,7 +264,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return { kind: 'rejected', fieldErrors };
       }
       // 세션을 끝내는 거부(401·계정 상태 403)는 auth.request가 이미 세션을 끝냈다.
-      return auth.getGeneration() === generation
+      return auth.store.getState().generation === generation
         ? { kind: 'failed' }
         : { kind: 'session-ended' };
     },

@@ -116,18 +116,6 @@ export function createAuthSession({
   // 서버가 탈퇴를 끝냈지만 기기 정리가 남은 세션의 세대. 없으면 정리할 것이 없다.
   let withdrawnGeneration: number | null = null;
 
-  function getSession(): Tokens | null {
-    return current();
-  }
-
-  function getGeneration() {
-    return generationNow();
-  }
-
-  function getEndedBy() {
-    return store.getState().endedBy;
-  }
-
   function clearEndedBy() {
     if (store.getState().endedBy === undefined) return;
     store.setState({ endedBy: undefined });
@@ -384,9 +372,6 @@ export function createAuthSession({
 
   return {
     store,
-    getSession,
-    getGeneration,
-    getEndedBy,
     clearEndedBy,
     start,
     end,
