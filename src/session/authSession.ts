@@ -36,7 +36,8 @@ export function problemKey(result: AuthorizedResult): string | undefined {
  */
 export function dataOrThrow(result: AuthorizedResult): unknown {
   if (result.kind === 'success') return result.data;
-  if (result.kind === 'empty') return undefined;
+  // Query는 undefined 결과를 실패로 보므로 빈 응답은 null로 돌려준다.
+  if (result.kind === 'empty') return null;
   const status = result.kind === 'http-error' ? result.error.status : undefined;
   throw new RequestError(result.kind, status, result.refreshFailed === true);
 }
