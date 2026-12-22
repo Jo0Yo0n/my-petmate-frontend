@@ -45,30 +45,28 @@ export function useProfileEdit(guardian: Guardian) {
   const savedGender = guardian.gender;
 
   const { submit: save, isPending } = useSubmitMutation({
-    mutationFn: (request: GuardianUpdateRequest) => saveGuardian(auth, request),
+    mutationFn: (request: GuardianUpdateRequest) =>
+      saveGuardian(auth, queryClient, request),
     // 저장 결과를 확인하지 못했으면 내 정보를 다시 받는다. 화면을 떠나도 실행된다.
     onSuccess: (result) => {
       if (result.kind === 'conflict') {
         // 화면이 재조회 결과로 안내하도록 끝날 때까지 기다린다.
-        return invalidate(result.generation, 'active');
+        return invalidate(result.generation);
       }
-      if (result.kind === 'failed') {
-        // 갱신 실패면 같은 refresh를 다시 보내지 않게 표시만 하고 조회는 하지 않는다.
-        void invalidate(
-          result.generation,
-          result.refreshFailed ? 'none' : 'active',
-        );
+      // 갱신 실패면 서버가 원 요청을 401로 거절했으므로 저장되지 않았다.
+      // 다시 조회하면 같은 refresh를 또 보내게 되므로 조회하지 않는다.
+      if (result.kind === 'failed' && !result.refreshFailed) {
+        void invalidate(result.generation);
       }
     },
     onError: () => {
-      void invalidate(auth.store.getState().generation, 'active');
+      void invalidate(auth.store.getState().generation);
     },
   });
 
-  function invalidate(generation: number, refetchType: 'active' | 'none') {
+  function invalidate(generation: number) {
     return queryClient.invalidateQueries({
       queryKey: guardianKeys.me(generation),
-      refetchType,
     });
   }
 

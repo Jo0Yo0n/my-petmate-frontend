@@ -11,7 +11,7 @@ import type { Region } from '@/api/regions';
 import { DesignIcon } from '@/components/DesignIcon';
 import type { SelectedRegion } from '@/domain/guardian/types';
 import { useRegions } from '../../useRegions';
-import { useRegionDraft } from './useRegionDraft';
+import { useRegionDraft } from '../../useRegionDraft';
 
 const levels = ['시·도', '시·군·구', '읍·면·동'];
 

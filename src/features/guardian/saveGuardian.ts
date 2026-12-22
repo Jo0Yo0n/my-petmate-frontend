@@ -1,4 +1,5 @@
-import { isGuardian } from '@/api/guardians';
+import type { QueryClient } from '@tanstack/react-query';
+import { guardianKeys, isGuardian } from '@/api/guardians';
 import type { components } from '@/api/openapi';
 import type { AuthSession } from '@/session/authSession';
 
@@ -28,15 +29,17 @@ const nicknameTaken: FieldError = {
  */
 export async function saveGuardian(
   auth: AuthSession,
+  queryClient: QueryClient,
   request: GuardianUpdateRequest,
 ): Promise<SaveResult> {
   const generation = auth.store.getState().generation;
-  const outcome = await send(auth, request, generation);
+  const outcome = await send(auth, queryClient, request, generation);
   return { ...outcome, generation };
 }
 
 async function send(
   auth: AuthSession,
+  queryClient: QueryClient,
   request: GuardianUpdateRequest,
   generation: number,
 ): Promise<SaveOutcome> {
@@ -46,6 +49,9 @@ async function send(
   });
   if (result.kind === 'session-ended') return { kind: 'session-ended' };
   if (result.kind === 'success' && isGuardian(result.data)) {
+    // 진행 중인 조회가 저장 전 값을 늦게 받아 덮지 않게 먼저 취소한다.
+    // 취소가 이전 상태로 되돌리기를 마친 뒤에 써야 하므로 기다린다.
+    await queryClient.cancelQueries({ queryKey: guardianKeys.me(generation) });
     auth.updateGuardian(generation, result.data);
     return { kind: 'saved' };
   }

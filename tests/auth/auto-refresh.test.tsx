@@ -2,7 +2,11 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { focusManager, QueryClient } from '@tanstack/react-query';
+import {
+  focusManager,
+  QueryClient,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { guardianKeys, type Guardian } from '@/api/guardians';
 import type { components } from '@/api/openapi';
 import { RequestError } from '@/api/requestError';
@@ -274,8 +278,10 @@ let session: {
   reload: () => Promise<boolean>;
 };
 let appAuth: AuthSession;
+let queryClient: QueryClient;
 function Probe() {
   const auth = useAuthSession();
+  const client = useQueryClient();
   const query = useGuardianQuery();
   const restoreStatus = useSession((s) => s.restore.status);
   const sessionNotice = useSession(selectSessionNotice);
@@ -287,6 +293,7 @@ function Probe() {
       reload: () => query.refetch().then((result) => result.isSuccess),
     };
     appAuth = auth;
+    queryClient = client;
   });
   return null;
 }
@@ -1037,7 +1044,7 @@ test('로그아웃 전에 보낸 내 정보 조회 응답이 늦게 와도 다�
 test('로그아웃 전에 보낸 저장 응답이 늦게 와도 다음 계정의 정보를 덮어쓰지 않는다', async () => {
   await signInApp();
   act(() => {
-    void saveGuardian(appAuth, {
+    void saveGuardian(appAuth, queryClient, {
       nickname: '이전 저장',
       profileType: 'individual',
       gender: 'female',
@@ -1059,6 +1066,38 @@ test('로그아웃 전에 보낸 저장 응답이 늦게 와도 다음 계정의
   });
 
   expect(session.guardian?.nickname).toBe('새 계정');
+});
+
+test('저장이 성공한 뒤 늦게 온 이전 조회 응답이 저장 결과를 덮지 않는다', async () => {
+  await signInApp();
+  act(() => {
+    void session.reload();
+  });
+  await settle();
+  const lateMe = pending('/api/guardians/me')[0];
+  let saved!: Promise<unknown>;
+  act(() => {
+    saved = saveGuardian(appAuth, queryClient, {
+      nickname: '저장한 값',
+      profileType: 'individual',
+      gender: 'female',
+      discoveryStatus: 'searching',
+      activityRegionIds: [],
+      availableTimeSlots: [],
+    });
+  });
+  await settle();
+  const save = pending('/api/guardians/me').find((call) => call.body);
+  await act(async () => {
+    await answer(save!, ok({ ...guardian, nickname: '저장한 값' }));
+    await saved;
+  });
+  await act(async () => {
+    await answer(lateMe, ok({ ...guardian, nickname: '이전 조회' }));
+    await settle();
+  });
+
+  expect(session.guardian?.nickname).toBe('저장한 값');
 });
 
 test('갱신이 통신 실패로 끝난 조회는 Query가 자동으로 다시 시도하지 않는다', async () => {
