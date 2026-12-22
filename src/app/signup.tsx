@@ -20,10 +20,10 @@ import { ActivityFields } from '@/features/guardian/components/ActivityFields';
 import { DiscoveryStatusField } from '@/features/guardian/components/DiscoveryStatusField';
 import { GenderField } from '@/features/guardian/components/GenderField';
 import { ProfileTypeField } from '@/features/guardian/components/ProfileTypeField';
-import { useSessionStore } from '@/session/SessionProvider';
+import { selectIsAuthenticated, useSession } from '@/session/SessionProvider';
 
 export default function SignupScreen() {
-  const isAuthenticated = useSessionStore((s) => s.tokens !== null);
+  const isAuthenticated = useSession(selectIsAuthenticated);
   const { form, update, errors, confirmationError, submit, isSubmitting } =
     useSignupForm();
 

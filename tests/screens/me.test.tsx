@@ -5,11 +5,14 @@ import { Alert, TextInput } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import LoginScreen from '@/app/login';
 import ProfileScreen from '@/app/profile';
-import { TestSessionProvider } from '../TestProviders';
+import type { QueryClient } from '@tanstack/react-query';
+import { guardianKeys } from '@/api/guardians';
+import { createTestQueryClient, TestSessionProvider } from '../TestProviders';
 import { Spinner, SpinnerProvider } from '@/components/Spinner';
 import {
   loginForm,
   loginResponse,
+  flush,
   mockLoginFetch,
   mount,
   press,
@@ -45,7 +48,7 @@ jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: jest.fn(),
 }));
 
-test('중복 제출 없이 로그인하고 내 정보 조회 실패 후 재시도해 서버 응답을 표시한다', async () => {
+test('중복 제출 없이 로그인하면 내 정보가 로그인 응답 값으로 바로 보인다', async () => {
   const fetchMock = mockLoginFetch();
   let resolve!: (response: Response) => void;
   fetchMock.mockReturnValueOnce(
@@ -70,12 +73,8 @@ test('중복 제출 없이 로그인하고 내 정보 조회 실패 후 재시�
 
   await act(async () => resolve(new Response(JSON.stringify(loginResponse))));
   expect(screen.root.findByType(Redirect).props.href).toBe('/profile');
-  let resolveProfile!: (response: Response) => void;
-  fetchMock.mockReturnValueOnce(
-    new Promise((done) => {
-      resolveProfile = done;
-    }),
-  );
+
+  // 로그인 응답의 보호자 정보가 캐시에 있어 내 정보를 다시 조회하지 않는다.
   act(() => {
     screen.update(
       <TestSessionProvider>
@@ -85,6 +84,44 @@ test('중복 제출 없이 로그인하고 내 정보 조회 실패 후 재시�
       </TestSessionProvider>,
     );
   });
+  expect(text()).toContain('보리네');
+  expect(screen.root.findAllByType(Spinner)).toHaveLength(0);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+// 로그인한 뒤 내 정보 화면을 연다. 화면을 그리기 전에 prepare로 캐시를 바꿀 수 있다.
+async function openProfile(prepare: (client: QueryClient) => void) {
+  const fetchMock = mockLoginFetch().mockResolvedValueOnce(
+    new Response(JSON.stringify(loginResponse)),
+  );
+  const client = createTestQueryClient();
+  loginForm(client);
+  await act(async () => press('로그인'));
+  let resolveProfile!: (response: Response) => void;
+  fetchMock.mockReturnValueOnce(
+    new Promise((done) => {
+      resolveProfile = done;
+    }),
+  );
+  prepare(client);
+  act(() => {
+    screen.update(
+      <TestSessionProvider client={client}>
+        <SpinnerProvider>
+          <ProfileScreen />
+        </SpinnerProvider>
+      </TestSessionProvider>,
+    );
+  });
+  await flush();
+  return { fetchMock, resolveProfile };
+}
+
+test('캐시가 없으면 스피너를 보이고, 조회 실패 뒤 다시 시도해 서버 응답을 표시한다', async () => {
+  // 화면을 오래 떠나 있으면 캐시가 지워진다.
+  const { fetchMock, resolveProfile } = await openProfile((client) =>
+    client.removeQueries({ queryKey: guardianKeys.all }),
+  );
   expect(screen.root.findByType(Spinner).props.label).toBe(
     '내 정보를 불러오는 중이에요',
   );
@@ -95,7 +132,8 @@ test('중복 제출 없이 로그인하고 내 정보 조회 실패 후 재시�
     new Headers(fetchMock.mock.calls[1][1]?.headers).get('Authorization'),
   ).toBe('Bearer fixture-access');
   await act(async () => resolveProfile(new Response(null, { status: 500 })));
-  expect(text()).toContain('내 정보를 불러오지 못했어요.');
+  await waitFor(() => expect(text()).toContain('내 정보를 불러오지 못했어요.'));
+  expect(text()).not.toContain('보리네');
   fetchMock.mockResolvedValueOnce(
     new Response(
       JSON.stringify({
@@ -106,6 +144,7 @@ test('중복 제출 없이 로그인하고 내 정보 조회 실패 후 재시�
   );
   await act(async () => press('다시 시도'));
   await waitFor(() => expect(text()).toContain('조회한 닉네임'));
+  expect(text()).not.toContain('내 정보를 불러오지 못했어요.');
   expect(text()).toContain('기본 프로필 이미지');
   expect(text()).toContain('서울특별시 마포구 연남동');
   expect(text()).toContain('토요일 09:00–10:00');
@@ -118,12 +157,30 @@ test('중복 제출 없이 로그인하고 내 정보 조회 실패 후 재시�
   expect(screen.root.findByType(Redirect).props.href).toBe('/login');
 });
 
+test('오래된 캐시를 다시 조회하다 실패하면 정보와 함께 오류와 다시 시도를 보여 준다', async () => {
+  const { resolveProfile } = await openProfile((client) => {
+    void client.invalidateQueries({ queryKey: guardianKeys.all });
+  });
+  expect(text()).toContain('보리네');
+  await act(async () => resolveProfile(new Response(null, { status: 500 })));
+  await waitFor(() => expect(text()).toContain('내 정보를 불러오지 못했어요.'));
+  expect(text()).toContain('보리네');
+  expect(
+    screen.root.findAll(
+      (node) =>
+        node.props.accessibilityLabel === '다시 시도' &&
+        typeof node.props.onPress === 'function',
+    ).length,
+  ).toBeGreaterThan(0);
+});
+
 test('내 정보 조회가 세션 거부를 받으면 화면을 떠난 뒤 로그인 화면에서 안내를 한 번 보여 준다', async () => {
   const fetchMock = mockLoginFetch();
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   jest.mocked(SecureStore.setItemAsync).mockResolvedValue();
   fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(loginResponse)));
-  loginForm();
+  const client = createTestQueryClient();
+  loginForm(client);
   await act(async () => press('로그인'));
 
   const requestId = 'req-01ARZ3NDEKTSV4RRFFQ69G5FAV';
@@ -149,14 +206,18 @@ test('내 정보 조회가 세션 거부를 받으면 화면을 떠난 뒤 로�
   );
   await act(async () => {
     screen.update(
-      <TestSessionProvider>
+      <TestSessionProvider client={client}>
         <SpinnerProvider>
           <ProfileScreen />
         </SpinnerProvider>
       </TestSessionProvider>,
     );
+    // 오래된 캐시라서 내 정보를 다시 조회한다.
+    void client.invalidateQueries({ queryKey: guardianKeys.all });
   });
-  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+  await waitFor(() =>
+    expect(screen.root.findByType(Redirect).props.href).toBe('/login'),
+  );
   expect(alert).not.toHaveBeenCalled();
 
   await act(async () => {

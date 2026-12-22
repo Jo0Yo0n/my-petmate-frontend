@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { StrictMode, useEffect } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import type { Guardian } from '@/api/guardians';
+import { useGuardianQuery } from '@/features/guardian/useGuardianQuery';
 import { useSession } from '@/session/SessionProvider';
 import { TestSessionProvider } from '../TestProviders';
 
@@ -70,11 +72,12 @@ function mockFetch(...responses: (() => Promise<Response>)[]) {
 }
 
 // 화면과 분리해 SessionProvider가 내보내는 값만 관찰한다.
-let auth: ReturnType<typeof useSession>;
+let auth: { guardian: Guardian | null; restoreStatus: string };
 function Probe() {
-  const session = useSession();
+  const { data } = useGuardianQuery();
+  const restoreStatus = useSession((s) => s.restore.status);
   useEffect(() => {
-    auth = session;
+    auth = { guardian: data ?? null, restoreStatus };
   });
   return null;
 }

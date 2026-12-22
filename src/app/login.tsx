@@ -22,7 +22,7 @@ import {
 import { LOGIN_FALLBACK } from '@/features/auth/login';
 import { useLogin } from '@/features/auth/useLogin';
 import { useSessionNoticeAlert } from '@/features/auth/useSessionNoticeAlert';
-import { useSessionStore } from '@/session/SessionProvider';
+import { selectIsAuthenticated, useSession } from '@/session/SessionProvider';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -30,7 +30,7 @@ export default function LoginScreen() {
   const [errors, setErrors] = useState<{ email?: string; password?: string }>(
     {},
   );
-  const isAuthenticated = useSessionStore((s) => s.tokens !== null);
+  const isAuthenticated = useSession(selectIsAuthenticated);
   const { submit: login, isPending: isSubmitting } = useLogin();
   useSessionNoticeAlert();
 

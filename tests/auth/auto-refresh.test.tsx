@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { QueryClient } from '@tanstack/react-query';
-import { guardianKeys } from '@/api/guardians';
+import { focusManager, QueryClient } from '@tanstack/react-query';
+import { guardianKeys, type Guardian } from '@/api/guardians';
 import type { components } from '@/api/openapi';
 import { RequestError } from '@/api/requestError';
 import { createQueryClient } from '@/lib/queryClient';
@@ -14,8 +14,18 @@ import {
   type AuthSession,
 } from '@/session/authSession';
 import { login as requestLogin } from '@/features/auth/login';
-import { useAuthSession, useSession } from '@/session/SessionProvider';
-import { createTestQueryClient, TestSessionProvider } from '../TestProviders';
+import {
+  selectSessionNotice,
+  useAuthSession,
+  useSession,
+} from '@/session/SessionProvider';
+import { saveGuardian } from '@/features/guardian/saveGuardian';
+import { useGuardianQuery } from '@/features/guardian/useGuardianQuery';
+import {
+  clearTestQueryClients,
+  createTestQueryClient,
+  TestSessionProvider,
+} from '../TestProviders';
 import { SpinnerProvider } from '@/components/Spinner';
 
 jest.mock('expo-secure-store', () => ({
@@ -256,13 +266,26 @@ test('refresh 요청이 AUTH_TOKEN_EXPIRED를 받아도 갱신하지 않는다',
 });
 
 // 화면 없이 Provider 값을 관찰하고, 로그인·로그아웃은 그 Provider의 세션으로 보낸다.
-let session: ReturnType<typeof useSession>;
+// 내 정보는 화면과 같은 useGuardianQuery로 읽는다.
+let session: {
+  guardian: Guardian | null;
+  restoreStatus: string;
+  sessionNotice: string | undefined;
+  reload: () => Promise<boolean>;
+};
 let appAuth: AuthSession;
 function Probe() {
-  const value = useSession();
   const auth = useAuthSession();
+  const query = useGuardianQuery();
+  const restoreStatus = useSession((s) => s.restore.status);
+  const sessionNotice = useSession(selectSessionNotice);
   useEffect(() => {
-    session = value;
+    session = {
+      guardian: query.data ?? null,
+      restoreStatus,
+      sessionNotice,
+      reload: () => query.refetch().then((result) => result.isSuccess),
+    };
     appAuth = auth;
   });
   return null;
@@ -279,6 +302,9 @@ async function startApp(client?: QueryClient) {
 }
 afterEach(() => {
   act(() => screen?.unmount());
+  clearTestQueryClients();
+  // focusManager는 앱 전체에서 하나다. 다음 테스트에 남기지 않는다.
+  focusManager.setFocused(undefined);
 });
 const credentials = { email: 'mate@example.com', password: 'fixture-pass' };
 
@@ -341,7 +367,7 @@ test('내 정보 조회가 만료되면 갱신한 토큰으로 다시 조회해 
   await signInApp();
   let loaded!: Promise<boolean>;
   act(() => {
-    loaded = session.loadGuardian(new AbortController().signal);
+    loaded = session.reload();
   });
   await settle();
   await act(() => answer(pending('/api/guardians/me')[0], expired()));
@@ -371,7 +397,7 @@ test.each([
     await signInApp();
     let loaded!: Promise<boolean>;
     act(() => {
-      loaded = session.loadGuardian(new AbortController().signal);
+      loaded = session.reload();
     });
     await settle();
     await act(() => answer(pending('/api/guardians/me')[0], expired()));
@@ -380,7 +406,7 @@ test.each([
     );
 
     await act(async () => {
-      expect(await loaded).toBe(false);
+      await loaded;
     });
     expect(session.guardian).toBeNull();
     expect(session.sessionNotice).toBe(message);
@@ -390,7 +416,7 @@ test.each([
 test('보호 요청이 AUTH_TOKEN_INVALID로 세션을 끝내면 로그인 안내를 남기고 확인하면 지운다', async () => {
   await signInApp();
   act(() => {
-    void session.loadGuardian(new AbortController().signal);
+    void session.reload();
   });
   await settle();
   await act(() =>
@@ -401,7 +427,7 @@ test('보호 요청이 AUTH_TOKEN_INVALID로 세션을 끝내면 로그인 안�
   expect(session.sessionNotice).toBe(
     '세션이 종료됐어요. 다시 로그인해 주세요.',
   );
-  act(() => session.clearSessionNotice());
+  act(() => appAuth.clearNotice());
   expect(session.sessionNotice).toBeUndefined();
 });
 
@@ -511,16 +537,21 @@ test('두 요청이 함께 AUTH_TOKEN_INVALID를 받아도 기기 토큰 삭제�
 });
 
 // 내 정보 화면을 함께 그려 "다시 시도" 버튼과 로그인 안내를 확인한다.
+// 로그인 응답이 넣은 캐시를 오래된 것으로 표시해 화면이 /me를 다시 조회하게 한다.
+function profileApp(client: QueryClient, showProfile = true) {
+  return (
+    <TestSessionProvider client={client}>
+      <SpinnerProvider>
+        <Probe />
+        {showProfile && <ProfileScreen />}
+      </SpinnerProvider>
+    </TestSessionProvider>
+  );
+}
 async function signInProfile() {
+  const client = createTestQueryClient();
   await act(async () => {
-    screen = create(
-      <TestSessionProvider>
-        <SpinnerProvider>
-          <Probe />
-          <ProfileScreen />
-        </SpinnerProvider>
-      </TestSessionProvider>,
-    );
+    screen = create(profileApp(client));
   });
   const login = requestLogin(appAuth, credentials);
   await settle();
@@ -530,6 +561,11 @@ async function signInProfile() {
   await act(async () => {
     await login;
   });
+  act(() => {
+    void client.invalidateQueries({ queryKey: guardianKeys.all });
+  });
+  await settle();
+  return client;
 }
 const shows = (label: string) =>
   screen.root.findAll((node) => node.props.accessibilityLabel === label)
@@ -568,6 +604,37 @@ test.each([
     expect(callsTo('/api/auth/refresh')).toHaveLength(2);
   },
 );
+
+test('갱신이 통신 실패로 끝난 뒤 앱 복귀·화면 재진입으로는 refresh를 다시 보내지 않는다', async () => {
+  const client = await signInProfile();
+  await act(() => answer(pending('/api/guardians/me')[0], expired()));
+  await act(() => answer(callsTo('/api/auth/refresh')[0], 'network-error'));
+
+  act(() => focusManager.setFocused(false));
+  act(() => focusManager.setFocused(true));
+  await settle();
+  // 내 정보 화면을 닫았다가 다시 연다.
+  act(() => screen.update(profileApp(client, false)));
+  act(() => screen.update(profileApp(client)));
+  await settle();
+
+  expect(callsTo('/api/auth/refresh')).toHaveLength(1);
+  expect(callsTo('/api/guardians/me')).toHaveLength(1);
+  expect(shows('다시 시도')).toBe(true);
+});
+
+test('오래된 내 정보는 앱으로 돌아오면 다시 조회한다', async () => {
+  await signInProfile();
+  await act(() => answer(pending('/api/guardians/me')[0], ok(guardian)));
+  act(() => focusManager.setFocused(false));
+  // staleTime(60초)이 지난 뒤 돌아온다.
+  const now = Date.now();
+  jest.spyOn(Date, 'now').mockReturnValue(now + 61_000);
+  act(() => focusManager.setFocused(true));
+  await settle();
+
+  expect(pending('/api/guardians/me')).toHaveLength(1);
+});
 
 test('회전 응답을 받지 못한 뒤 다시 시도해 AUTH_REFRESH_INVALID를 받으면 세션을 끝내고 기기 토큰을 지운다', async () => {
   await signInProfile();
@@ -928,7 +995,7 @@ test('서버 거부로 세션이 끝나면 Query 캐시의 보호자 정보가 �
   const client = createTestQueryClient();
   await signInApp(client);
   act(() => {
-    void session.loadGuardian(new AbortController().signal);
+    void session.reload();
   });
   await settle();
 
@@ -950,7 +1017,7 @@ const otherAccount = {
 test('로그아웃 전에 보낸 내 정보 조회 응답이 늦게 와도 다음 계정의 정보를 덮어쓰지 않는다', async () => {
   await signInApp();
   act(() => {
-    void session.loadGuardian(new AbortController().signal);
+    void session.reload();
   });
   await settle();
   const lateMe = pending('/api/guardians/me')[0];
@@ -970,17 +1037,14 @@ test('로그아웃 전에 보낸 내 정보 조회 응답이 늦게 와도 다�
 test('로그아웃 전에 보낸 저장 응답이 늦게 와도 다음 계정의 정보를 덮어쓰지 않는다', async () => {
   await signInApp();
   act(() => {
-    void session.updateProfile(
-      {
-        nickname: '이전 저장',
-        profileType: 'individual',
-        gender: 'female',
-        discoveryStatus: 'searching',
-        activityRegionIds: [],
-        availableTimeSlots: [],
-      },
-      new AbortController().signal,
-    );
+    void saveGuardian(appAuth, {
+      nickname: '이전 저장',
+      profileType: 'individual',
+      gender: 'female',
+      discoveryStatus: 'searching',
+      activityRegionIds: [],
+      availableTimeSlots: [],
+    });
   });
   await settle();
   const lateSave = pending('/api/guardians/me')[0];

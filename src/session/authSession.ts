@@ -123,6 +123,15 @@ export function createAuthSession({
     store.setState({ endedBy: undefined });
   }
 
+  /** 로그인 화면이 세션 종료 안내를 보여 준 뒤 부른다. 복원 실패 안내와 종료 사유를 지운다. */
+  function clearNotice() {
+    const { restore } = store.getState();
+    if (restore.status === 'done' && restore.message) {
+      store.setState({ restore: { status: 'done' } });
+    }
+    clearEndedBy();
+  }
+
   /**
    * 세션을 시작한다. 보호자를 캐시에 먼저 넣고 세션을 알린다.
    * 반대 순서면 "로그인됐는데 보호자 없음"인 화면이 한 번 그려진다.
@@ -405,7 +414,7 @@ export function createAuthSession({
 
   return {
     store,
-    clearEndedBy,
+    clearNotice,
     start,
     keepSession,
     end,

@@ -5,7 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Alert } from 'react-native';
 import ProfileScreen from '@/app/profile';
 import LoginScreen from '@/app/login';
-import { useSession } from '@/session/SessionProvider';
+import { selectIsAuthenticated, useSession } from '@/session/SessionProvider';
 import { TestSessionProvider } from '../TestProviders';
 import { Spinner, SpinnerProvider } from '@/components/Spinner';
 import {
@@ -79,9 +79,7 @@ async function openProfile() {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   loginForm();
   await act(async () => press('로그인'));
-  fetchMock.mockResolvedValueOnce(
-    new Response(JSON.stringify(loginResponse.guardian)),
-  );
+  // 로그인 응답의 보호자 정보가 캐시에 있어 내 정보를 다시 조회하지 않는다.
   await act(async () => {
     screen.update(
       <TestSessionProvider>
@@ -141,14 +139,13 @@ test('탈퇴에 성공하면 body 없이 한 번 요청하고 기기 토큰을 �
 });
 
 function Screens() {
-  const { guardian } = useSession();
-  return guardian ? <ProfileScreen /> : <LoginScreen />;
+  const isAuthenticated = useSession(selectIsAuthenticated);
+  return isAuthenticated ? <ProfileScreen /> : <LoginScreen />;
 }
 
 test('탈퇴하면 로그인 화면이 작별 인사를 한 번 보여 준다', async () => {
   const fetchMock = mockLoginFetch()
     .mockResolvedValueOnce(new Response(JSON.stringify(loginResponse)))
-    .mockResolvedValueOnce(new Response(JSON.stringify(loginResponse.guardian)))
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   mount(<Screens />);
@@ -179,6 +176,8 @@ test('탈퇴 확인을 연타해도 요청은 한 번만 나간다', async () =>
     confirm.onPress?.();
     confirm.onPress?.();
   });
+  // Query는 진행 상태를 다음 틱에 알린다. 요청 타임아웃 타이머는 건드리지 않는다.
+  await act(async () => jest.advanceTimersByTime(0));
   expect(withdrawCalls(fetchMock)).toHaveLength(1);
   expect(screen.root.findAllByType(Spinner)).toHaveLength(1);
 });

@@ -4,7 +4,8 @@ import { act } from 'react-test-renderer';
 import * as SecureStore from 'expo-secure-store';
 import { Alert } from 'react-native';
 import ProfileScreen from '@/app/profile';
-import { TestSessionProvider } from '../TestProviders';
+import { guardianKeys } from '@/api/guardians';
+import { createTestQueryClient, TestSessionProvider } from '../TestProviders';
 import { Spinner, SpinnerProvider } from '@/components/Spinner';
 import {
   loginForm,
@@ -48,7 +49,8 @@ test.each([true, false])(
       new Response(JSON.stringify(loginResponse)),
     );
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-    loginForm();
+    const client = createTestQueryClient();
+    loginForm(client);
     await act(async () => press('로그인'));
 
     let resolveProfile!: (response: Response) => void;
@@ -65,6 +67,8 @@ test.each([true, false])(
           </SpinnerProvider>
         </TestSessionProvider>,
       );
+      // 로그인 응답이 넣은 값을 오래된 것으로 표시해 내 정보를 다시 조회하게 한다.
+      void client.invalidateQueries({ queryKey: guardianKeys.all });
     });
     fetchMock.mockResolvedValueOnce(
       new Response(null, { status: serverSucceeded ? 204 : 503 }),
@@ -101,9 +105,6 @@ test('로그아웃 서버 응답을 기다리지 않고 기기 토큰을 지우�
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   loginForm();
   await act(async () => press('로그인'));
-  fetchMock.mockResolvedValueOnce(
-    new Response(JSON.stringify(loginResponse.guardian)),
-  );
   await act(async () => {
     screen.update(
       <TestSessionProvider>
@@ -119,7 +120,7 @@ test('로그아웃 서버 응답을 기다리지 않고 기기 토큰을 지우�
     ({ style }) => style === 'destructive',
   );
   await act(async () => confirm?.onPress?.());
-  expect(fetchMock.mock.calls[2][0]).toBe(
+  expect(fetchMock.mock.calls[1][0]).toBe(
     'http://localhost:8080/api/auth/logout',
   );
   expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
@@ -135,9 +136,6 @@ test('기기 토큰 삭제에 실패하면 내 정보에 머물고, 다시 시�
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   loginForm();
   await act(async () => press('로그인'));
-  fetchMock.mockResolvedValueOnce(
-    new Response(JSON.stringify(loginResponse.guardian)),
-  );
   await act(async () => {
     screen.update(
       <TestSessionProvider>
@@ -193,9 +191,6 @@ test('로그아웃 진행 중 다시 누르면 요청을 한 번만 보낸다', 
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   loginForm();
   await act(async () => press('로그인'));
-  fetchMock.mockResolvedValueOnce(
-    new Response(JSON.stringify(loginResponse.guardian)),
-  );
   await act(async () => {
     screen.update(
       <TestSessionProvider>
