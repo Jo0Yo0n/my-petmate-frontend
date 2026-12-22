@@ -15,6 +15,7 @@ import {
   press,
   screen,
   text,
+  waitFor,
 } from './helpers';
 
 jest.mock('expo-router', () => ({
@@ -118,11 +119,13 @@ test('로그인에서 가입으로 이동하고 돌아오며 직접 진입에서
 const count = (label: string) =>
   screen.root.findAllByProps({ accessibilityLabel: label }).length;
 
+// 지역 목록은 Query가 몇 틱 뒤에 그리므로 버튼이 보일 때까지 기다렸다가 누른다.
 async function choose(...labels: string[]) {
   for (const label of labels) {
+    await waitFor(() => expect(count(label)).toBeGreaterThan(0));
     press(label);
-    await flush();
   }
+  await flush();
 }
 
 test('지역을 공개 API에서 골라 추가하고 삭제한다', async () => {
@@ -145,7 +148,7 @@ test('지역 조회에 실패하면 다시 시도할 수 있다', async () => {
   fetchMock.mockRejectedValueOnce(new Error('offline'));
   mount(<SignupScreen />);
   await choose('산책 지역 선택');
-  expect(text()).toContain('지역을 불러오지 못했어요.');
+  await waitFor(() => expect(text()).toContain('지역을 불러오지 못했어요.'));
   await choose('다시 시도');
   expect(count('서울특별시')).toBeGreaterThan(0);
 });

@@ -4,9 +4,23 @@ import { useState, type ReactNode } from 'react';
 import { createQueryClient } from '@/lib/queryClient';
 import { SessionProvider } from '@/session/SessionProvider';
 
-export const createTestQueryClient = () =>
-  // 재시도는 끄고(실패를 바로 보이게), 캐시는 테스트 동안 지우지 않는다.
-  createQueryClient({ retry: false, gcTime: Infinity });
+const clients = new Set<QueryClient>();
+
+// 재시도는 끄고(실패를 바로 보이게), 캐시는 테스트 동안 지우지 않는다.
+export function createTestQueryClient() {
+  const client = createQueryClient({ retry: false, gcTime: Infinity });
+  clients.add(client);
+  return client;
+}
+
+/**
+ * 화면을 unmount한 뒤에 부른다. 쿼리가 직접 정한 gcTime(예: 지역 24시간)
+ * 타이머가 남으면 Jest가 끝나지 않는다.
+ */
+export function clearTestQueryClients() {
+  clients.forEach((client) => client.clear());
+  clients.clear();
+}
 
 export function TestSessionProvider({
   children,
