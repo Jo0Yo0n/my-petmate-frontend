@@ -1,12 +1,14 @@
 import type { components } from '@/api/openapi';
-import type { Activity } from '@/domain/guardian/types';
+import type {
+  Activity,
+  DiscoveryStatus,
+  Gender,
+  ProfileType,
+} from '@/domain/guardian/types';
 
 type Guardian = components['schemas']['Guardian'];
 export type GuardianUpdateRequest =
   components['schemas']['GuardianUpdateRequest'];
-export type ProfileType = Guardian['profileType'];
-export type Gender = components['schemas']['Gender'];
-export type DiscoveryStatus = Guardian['discoveryStatus'];
 
 export type EditForm = {
   nickname: string;
