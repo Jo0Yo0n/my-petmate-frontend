@@ -1,5 +1,5 @@
-import type { components } from '../api/openapi';
-import type { Activity } from '../components/SignupActivityFields';
+import type { components } from '@/api/openapi';
+import type { Activity } from '@/domain/guardian/types';
 
 type Guardian = components['schemas']['Guardian'];
 export type GuardianUpdateRequest =

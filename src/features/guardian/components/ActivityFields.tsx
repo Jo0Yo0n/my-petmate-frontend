@@ -1,23 +1,22 @@
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { DesignIcon } from './DesignIcon';
-import { SignupRegionPicker, type SelectedRegion } from './SignupRegionPicker';
-import { TimeRangeInput } from './TimeRangeInput';
-import { addSlots, DAY_NAMES, groupSlots, type TimeSlot } from '../signup/time';
+import { DesignIcon } from '@/components/DesignIcon';
+import { RegionPicker } from './region-picker/RegionPicker';
+import { TimeRangeInput } from '@/components/TimeRangeInput';
+import { addSlots, DAY_NAMES, groupSlots } from '@/domain/guardian/timeSlots';
+import type { Activity } from '@/domain/guardian/types';
 
-export type Activity = { regions: SelectedRegion[]; slots: TimeSlot[] };
-
-type SignupActivityFieldsProps = {
+type ActivityFieldsProps = {
   value: Activity;
   onChange: (value: Activity) => void;
   errors?: { regions?: string; slots?: string };
 };
 
-export function SignupActivityFields({
+export function ActivityFields({
   value,
   onChange,
   errors,
-}: SignupActivityFieldsProps) {
+}: ActivityFieldsProps) {
   const [selectedDays, setSelectedDays] = useState<number[]>([]);
   const [start, setStart] = useState('09:00');
   const [end, setEnd] = useState('12:00');
@@ -33,7 +32,7 @@ export function SignupActivityFields({
   }
   return (
     <View style={styles.activity}>
-      <SignupRegionPicker
+      <RegionPicker
         value={value.regions}
         onChange={(regions) => onChange({ ...value, regions })}
         error={errors?.regions}

@@ -6,7 +6,7 @@ import {
   jest,
   test,
 } from '@jest/globals';
-import { apiRequest } from '../../src/api/client';
+import { apiRequest } from '@/api/client';
 
 const originalBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
 let fetchMock: jest.SpiedFunction<typeof fetch>;

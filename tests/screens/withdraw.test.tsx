@@ -3,10 +3,10 @@ import { Redirect } from 'expo-router';
 import { act } from 'react-test-renderer';
 import * as SecureStore from 'expo-secure-store';
 import { Alert } from 'react-native';
-import ProfileScreen from '../../src/app/profile';
-import LoginScreen from '../../src/app/login';
-import { SessionProvider, useSession } from '../../src/auth/SessionProvider';
-import { Spinner, SpinnerProvider } from '../../src/components/Spinner';
+import ProfileScreen from '@/app/profile';
+import LoginScreen from '@/app/login';
+import { SessionProvider, useSession } from '@/session/SessionProvider';
+import { Spinner, SpinnerProvider } from '@/components/Spinner';
 import {
   flush,
   input,

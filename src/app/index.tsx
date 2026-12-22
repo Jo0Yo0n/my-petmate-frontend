@@ -1,5 +1,5 @@
 import { Redirect } from 'expo-router';
-import { useSession } from '../auth/SessionProvider';
+import { useSession } from '@/session/SessionProvider';
 
 export default function Index() {
   const { guardian } = useSession();

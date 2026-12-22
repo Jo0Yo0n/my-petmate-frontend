@@ -1,9 +1,9 @@
 import { expect, test } from '@jest/globals';
-import type { components } from '../../src/api/openapi';
+import type { components } from '@/api/openapi';
 import {
   buildUpdateRequest,
   formFromGuardian,
-} from '../../src/profile/editForm';
+} from '@/features/guardian/editForm';
 
 type Guardian = components['schemas']['Guardian'];
 

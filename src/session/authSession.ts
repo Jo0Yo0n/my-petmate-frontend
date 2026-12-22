@@ -1,5 +1,5 @@
-import { apiRequest, type ApiResult } from '../api/client';
-import type { components } from '../api/openapi';
+import { apiRequest, type ApiResult } from '@/api/client';
+import type { components } from '@/api/openapi';
 import { deleteRefreshToken, writeRefreshToken } from './tokenStore';
 
 type Guardian = components['schemas']['Guardian'];

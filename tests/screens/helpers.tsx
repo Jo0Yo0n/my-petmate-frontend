@@ -2,9 +2,9 @@
 import { afterEach, jest } from '@jest/globals';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { TextInput } from 'react-native';
-import LoginScreen from '../../src/app/login';
-import { SessionProvider } from '../../src/auth/SessionProvider';
-import { SpinnerProvider } from '../../src/components/Spinner';
+import LoginScreen from '@/app/login';
+import { SessionProvider } from '@/session/SessionProvider';
+import { SpinnerProvider } from '@/components/Spinner';
 
 export let screen: ReactTestRenderer;
 export function mount(component: React.ReactElement) {

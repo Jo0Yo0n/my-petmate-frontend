@@ -1,8 +1,8 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { RestoreGate } from '../auth/RestoreGate';
-import { SessionProvider, useSession } from '../auth/SessionProvider';
-import { SpinnerProvider } from '../components/Spinner';
+import { RestoreGate } from '@/features/auth/components/RestoreGate';
+import { SessionProvider, useSession } from '@/session/SessionProvider';
+import { SpinnerProvider } from '@/components/Spinner';
 
 function AppStack() {
   const { guardian } = useSession();

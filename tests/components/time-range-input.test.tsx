@@ -2,7 +2,7 @@ import { afterEach, expect, test } from '@jest/globals';
 import { useState } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { TextInput } from 'react-native';
-import { TimeRangeInput } from '../../src/components/TimeRangeInput';
+import { TimeRangeInput } from '@/components/TimeRangeInput';
 
 function Harness() {
   const [start, setStart] = useState('09:00');

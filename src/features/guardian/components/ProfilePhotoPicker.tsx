@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { usePhotoPicker } from '../hooks/usePhotoPicker';
-import { PhotoAvatarButton } from './PhotoAvatarButton';
-import { Spinner } from './Spinner';
+import { usePhotoPicker } from '@/hooks/usePhotoPicker';
+import { PhotoAvatarButton } from '@/components/PhotoAvatarButton';
+import { Spinner } from '@/components/Spinner';
 
-export function SignupPhotoPicker() {
+export function ProfilePhotoPicker() {
   const [uri, setUri] = useState<string>();
   const { openPhotoMenu, isPicking } = usePhotoPicker({
     title: '프로필 사진',

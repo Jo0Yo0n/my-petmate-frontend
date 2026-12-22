@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { ActionSheetIOS, Alert, Image } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { PhotoAvatarButton } from '../../src/components/PhotoAvatarButton';
-import { usePhotoPicker } from '../../src/hooks/usePhotoPicker';
+import { PhotoAvatarButton } from '@/components/PhotoAvatarButton';
+import { usePhotoPicker } from '@/hooks/usePhotoPicker';
 
 jest.mock('expo-image-picker', () => ({
   requestCameraPermissionsAsync: jest.fn(),
