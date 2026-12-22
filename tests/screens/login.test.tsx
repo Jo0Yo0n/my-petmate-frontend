@@ -5,7 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Alert, TextInput } from 'react-native';
 import LoginScreen from '@/app/login';
 import ProfileScreen from '@/app/profile';
-import { TestSessionProvider } from '../TestProviders';
+import { createTestQueryClient, TestSessionProvider } from '../TestProviders';
 import { Spinner, SpinnerProvider } from '@/components/Spinner';
 import {
   input,
@@ -274,4 +274,19 @@ test('refresh token 저장 중 로그인 화면을 떠나도 저장이 끝나면
   expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
   expect(screen.root.findAllByType(Redirect)).toHaveLength(0);
   expect(alert).not.toHaveBeenCalled();
+});
+
+// 비밀번호는 요청 처리 중에만 메모리에 둔다. mutation 상태에도 남기지 않는다.
+test('로그인 요청이 끝나면 비밀번호가 담긴 요청 값을 Query에 남기지 않는다', async () => {
+  mockLoginFetch().mockResolvedValueOnce(new Response(null, { status: 503 }));
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  const client = createTestQueryClient();
+  loginForm(client);
+
+  await act(async () => press('로그인'));
+
+  await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
+  await waitFor(() =>
+    expect(client.getMutationCache().getAll()).toHaveLength(0),
+  );
 });
