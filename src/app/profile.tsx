@@ -9,19 +9,19 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLogout } from '@/features/auth/useLogout';
 import { useSession } from '@/session/SessionProvider';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Spinner } from '@/components/Spinner';
 import { GuardianDetails } from '@/features/guardian/components/GuardianDetails';
 
 export default function ProfileScreen() {
-  const { guardian, loadGuardian, logout, withdraw } = useSession();
+  const { guardian, loadGuardian, withdraw } = useSession();
+  const { submit: logout, isPending: isLoggingOut } = useLogout();
   const [status, setStatus] = useState<'loading' | 'error' | 'ready'>(
     'loading',
   );
   const [attempt, setAttempt] = useState(0);
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const logoutPending = useRef(false);
   const [isWithdrawing, setIsWithdrawing] = useState(false);
   const withdrawPending = useRef(false);
   const isAuthenticated = guardian !== null;
@@ -42,18 +42,23 @@ export default function ProfileScreen() {
 
   if (!guardian) return <Redirect href="/login" />;
 
-  async function runLogout() {
-    if (logoutPending.current) return;
-    logoutPending.current = true;
-    setIsLoggingOut(true);
-    const loggedOut = await logout().catch(() => false);
-    logoutPending.current = false;
-    setIsLoggingOut(false);
-    if (loggedOut) return;
-    Alert.alert('로그아웃 실패', '로그아웃하지 못했어요. 다시 시도해 주세요.', [
-      { text: '취소', style: 'cancel' },
-      { text: '다시 시도', onPress: runLogout },
-    ]);
+  function runLogout() {
+    const failed = () =>
+      Alert.alert(
+        '로그아웃 실패',
+        '로그아웃하지 못했어요. 다시 시도해 주세요.',
+        [
+          { text: '취소', style: 'cancel' },
+          { text: '다시 시도', onPress: runLogout },
+        ],
+      );
+    // 로그아웃되면 보호 경로에서 벗어나 로그인 화면으로 간다. 실패만 알린다.
+    logout(undefined, {
+      onSuccess: (loggedOut) => {
+        if (!loggedOut) failed();
+      },
+      onError: failed,
+    });
   }
 
   async function runWithdraw() {

@@ -1,0 +1,69 @@
+import type {
+  Activity,
+  DiscoveryStatus,
+  Gender,
+  ProfileType,
+} from '@/domain/guardian/types';
+import type { FormField } from '@/domain/guardian/fieldErrors';
+import { validateProfile } from '@/domain/guardian/validation';
+import {
+  normalizeEmail,
+  validateConfirmation,
+  validateEmail,
+  validateSignupPassword,
+} from './credentials';
+import type { SignupRequest } from './signup';
+
+export type SignupForm = {
+  nickname: string;
+  email: string;
+  password: string;
+  confirmation: string;
+  profileType: ProfileType | undefined;
+  gender: Gender | undefined;
+  discoveryStatus: DiscoveryStatus | undefined;
+  activity: Activity;
+};
+export type SignupErrors = Partial<Record<FormField | 'confirmation', string>>;
+
+export const emptySignupForm: SignupForm = {
+  nickname: '',
+  email: '',
+  password: '',
+  confirmation: '',
+  profileType: undefined,
+  gender: undefined,
+  discoveryStatus: undefined,
+  activity: { regions: [], slots: [] },
+};
+
+export function validateSignupForm(form: SignupForm): SignupErrors {
+  return {
+    ...validateProfile(form),
+    email: validateEmail(form.email),
+    password: validateSignupPassword(form.password),
+    confirmation: validateConfirmation(form.password, form.confirmation),
+  };
+}
+
+/**
+ * 가입 요청을 만든다. 필수값이 비었으면 undefined다. (검사를 먼저 통과해야 한다)
+ * 쉬는 중이면 화면에 없는 지역·시간을 보내지 않는다. 서버는 생략을 허용한다.
+ * 커플·가족은 성별을 보내지 않는다. 비밀번호 확인 값은 보내지 않는다.
+ */
+export function toSignupRequest(form: SignupForm): SignupRequest | undefined {
+  const { profileType, gender, discoveryStatus } = form;
+  if (!profileType || !discoveryStatus) return undefined;
+  const common = {
+    nickname: form.nickname,
+    email: normalizeEmail(form.email),
+    password: form.password,
+    discoveryStatus,
+    ...(discoveryStatus === 'searching' && {
+      activityRegionIds: form.activity.regions.map(({ id }) => id),
+      availableTimeSlots: form.activity.slots,
+    }),
+  };
+  if (profileType !== 'individual') return { ...common, profileType };
+  return gender ? { ...common, profileType, gender } : undefined;
+}

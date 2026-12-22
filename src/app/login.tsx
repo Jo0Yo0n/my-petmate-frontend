@@ -1,13 +1,5 @@
-import { TextField } from '@/components/TextField';
-import { PrimaryButton } from '@/components/PrimaryButton';
-import { BrandWordmark } from '@/features/auth/components/BrandWordmark';
-import { AuthSwitch } from '@/features/auth/components/AuthSwitch';
-import { AuthHeading } from '@/features/auth/components/AuthHeading';
-import { Spinner } from '@/components/Spinner';
-import { FAREWELL_NOTICE, useSession } from '@/session/SessionProvider';
-import { normalizeEmail, validateEmail } from '@/features/auth/credentials';
-import { useEffect, useRef, useState } from 'react';
 import { Redirect, router } from 'expo-router';
+import { useState } from 'react';
 import {
   Alert,
   Image,
@@ -16,11 +8,21 @@ import {
   StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-function validatePassword(password: string) {
-  if (!password) return '비밀번호를 입력해 주세요.';
-  if (password.length > 72) return '비밀번호는 72자 이하로 입력해 주세요.';
-}
+import { PrimaryButton } from '@/components/PrimaryButton';
+import { Spinner } from '@/components/Spinner';
+import { TextField } from '@/components/TextField';
+import { AuthHeading } from '@/features/auth/components/AuthHeading';
+import { AuthSwitch } from '@/features/auth/components/AuthSwitch';
+import { BrandWordmark } from '@/features/auth/components/BrandWordmark';
+import {
+  normalizeEmail,
+  validateEmail,
+  validateLoginPassword,
+} from '@/features/auth/credentials';
+import { LOGIN_FALLBACK } from '@/features/auth/login';
+import { useLogin } from '@/features/auth/useLogin';
+import { useSessionNoticeAlert } from '@/features/auth/useSessionNoticeAlert';
+import { useSessionStore } from '@/session/SessionProvider';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -28,56 +30,31 @@ export default function LoginScreen() {
   const [errors, setErrors] = useState<{ email?: string; password?: string }>(
     {},
   );
-  const { guardian, login, sessionNotice, clearSessionNotice } = useSession();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const pending = useRef<AbortController | null>(null);
-  const noticeShown = useRef(false);
+  const isAuthenticated = useSessionStore((s) => s.tokens !== null);
+  const { submit: login, isPending: isSubmitting } = useLogin();
+  useSessionNoticeAlert();
 
-  useEffect(() => () => pending.current?.abort(), []);
+  if (isAuthenticated) return <Redirect href="/profile" />;
 
-  useEffect(() => {
-    if (!sessionNotice || noticeShown.current) return;
-    noticeShown.current = true;
-    Alert.alert(
-      sessionNotice === FAREWELL_NOTICE ? '탈퇴 완료' : '로그인 필요',
-      sessionNotice,
-    );
-    clearSessionNotice();
-  }, [sessionNotice, clearSessionNotice]);
-
-  if (guardian) return <Redirect href="/profile" />;
-
-  async function submit() {
-    if (pending.current) return;
+  function submit() {
     const next = {
       email: validateEmail(email),
-      password: validatePassword(password),
+      password: validateLoginPassword(password),
     };
     setErrors(next);
     if (next.email || next.password) return;
-    const request = new AbortController();
-    pending.current = request;
-    setIsSubmitting(true);
-    try {
-      const message = await login(
-        { email: normalizeEmail(email), password },
-        request.signal,
-      );
-      if (!request.signal.aborted && message)
-        Alert.alert('로그인 실패', message);
-    } catch {
-      if (!request.signal.aborted)
-        Alert.alert(
-          '로그인 실패',
-          '로그인하지 못했어요. 잠시 후 다시 시도해 주세요.',
-        );
-    } finally {
-      if (!request.signal.aborted) {
-        pending.current = null;
-        setPassword('');
-        setIsSubmitting(false);
-      }
-    }
+    login(
+      { email: normalizeEmail(email), password },
+      {
+        onSuccess: (outcome) => {
+          if (outcome.kind === 'failed')
+            Alert.alert('로그인 실패', outcome.message);
+        },
+        onError: () => Alert.alert('로그인 실패', LOGIN_FALLBACK),
+        // 비밀번호는 요청이 끝나면 화면에 남기지 않는다.
+        onSettled: () => setPassword(''),
+      },
+    );
   }
 
   return (
@@ -130,7 +107,7 @@ export default function LoginScreen() {
               if (errors.password) {
                 setErrors((current) => ({
                   ...current,
-                  password: validatePassword(value),
+                  password: validateLoginPassword(value),
                 }));
               }
             }}
