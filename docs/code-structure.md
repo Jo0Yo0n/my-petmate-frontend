@@ -62,6 +62,8 @@ src/
 - 여러 화면이 함께 보는 클라이언트 상태는 Zustand 저장소에 둔다. 전역 `create()` 훅 대신 Provider마다 저장소를 만든다. 테스트마다 새 상태로 시작하기 위해서다.
 - QueryClient는 `createQueryClient()`로 마운트할 때 만든다. 모듈 전역으로 두지 않는다.
 - 한 화면 안에서만 쓰는 입력값·열림 상태는 `useState`로 둔다.
+- 제출 버튼의 변경 요청은 `hooks/useSubmitMutation`을 쓴다. 같은 틱의 연타도 한 번만 보낸다.
+- 결과에 따라 반드시 해야 할 일(세션 시작, 캐시 반영)은 흐름 함수나 `useMutation` 옵션에 둔다. 알림·화면 이동은 `submit(…, { onSuccess })` 콜백에 둔다. 화면이 사라지면 이 콜백은 불리지 않는다.
 
 ## 파일 크기
 

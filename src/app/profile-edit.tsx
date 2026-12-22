@@ -11,48 +11,30 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { components } from '@/api/openapi';
 import { useSession } from '@/session/SessionProvider';
-import { validateNickname } from '@/domain/guardian/validation';
-import { Choices } from '@/components/Choices';
+import { reasonsOf, toFormErrors } from '@/domain/guardian/fieldErrors';
+import {
+  hasErrors,
+  validateProfile,
+  type ProfileErrors,
+} from '@/domain/guardian/validation';
 import { SectionHeader } from '@/components/SectionHeader';
 import { DesignIcon } from '@/components/DesignIcon';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { ActivityFields } from '@/features/guardian/components/ActivityFields';
+import { DiscoveryStatusField } from '@/features/guardian/components/DiscoveryStatusField';
+import { GenderField } from '@/features/guardian/components/GenderField';
+import { ProfileTypeField } from '@/features/guardian/components/ProfileTypeField';
 import { Spinner } from '@/components/Spinner';
 import { TextField } from '@/components/TextField';
 import {
   buildUpdateRequest,
   formFromGuardian,
-  type DiscoveryStatus,
   type EditForm,
-  type Gender,
-  type ProfileType,
 } from '@/features/guardian/editForm';
+import type { components } from '@/api/openapi';
 
 type FieldError = components['schemas']['FieldError'];
-type Errors = Partial<
-  Record<
-    | 'nickname'
-    | 'profileType'
-    | 'gender'
-    | 'discoveryStatus'
-    | 'regions'
-    | 'slots',
-    string
-  >
->;
-
-const serverFields: Partial<Record<string, keyof Errors>> = {
-  nickname: 'nickname',
-  profileType: 'profileType',
-  gender: 'gender',
-  discoveryStatus: 'discoveryStatus',
-  activityRegionIds: 'regions',
-  availableTimeSlots: 'slots',
-};
-
-const genders: Gender[] = ['female', 'male'];
 
 export default function ProfileEditScreen() {
   const { guardian, loadGuardian, updateProfile } = useSession();
@@ -60,7 +42,7 @@ export default function ProfileEditScreen() {
   const [form, setForm] = useState<EditForm | undefined>(() =>
     guardian ? formFromGuardian(guardian) : undefined,
   );
-  const [errors, setErrors] = useState<Errors>({});
+  const [errors, setErrors] = useState<ProfileErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const pending = useRef<AbortController | null>(null);
   // 저장 결과를 확인하지 못한 적이 있으면 화면을 떠날 때 내 정보를 다시 조회한다.
@@ -100,16 +82,8 @@ export default function ProfileEditScreen() {
   }
 
   function showServerErrors(fieldErrors: FieldError[]) {
-    const next: Errors = {};
-    for (const { field, reason } of fieldErrors) {
-      const key = serverFields[field.split(/[[.]/)[0]];
-      if (key) next[key] = reason;
-    }
-    setErrors(next);
-    Alert.alert(
-      '저장하지 못했어요',
-      [...new Set(fieldErrors.map(({ reason }) => reason))].join('\n'),
-    );
+    setErrors(toFormErrors(fieldErrors));
+    Alert.alert('저장하지 못했어요', reasonsOf(fieldErrors));
   }
 
   async function send(
@@ -156,23 +130,12 @@ export default function ProfileEditScreen() {
 
   async function submit() {
     if (pending.current || !guardian || !form) return;
-    const next: Errors = {
-      nickname: validateNickname(form.nickname),
-      gender:
-        individual && !saved && !form.chosenGender
-          ? '성별을 선택해 주세요.'
-          : undefined,
-      regions:
-        !searching || form.activity.regions.length
-          ? undefined
-          : '활동 지역을 1곳 이상 선택해 주세요.',
-      slots:
-        !searching || form.activity.slots.length
-          ? undefined
-          : '활동 가능한 시간을 1개 이상 추가해 주세요.',
-    };
+    const next = validateProfile({
+      ...form,
+      gender: saved ?? form.chosenGender,
+    });
     setErrors(next);
-    if (Object.values(next).some(Boolean)) return;
+    if (hasErrors(next)) return;
     const body = buildUpdateRequest(form, guardian);
     if (!body) return;
 
@@ -232,55 +195,25 @@ export default function ProfileEditScreen() {
             title="보호자 유형"
             description="현재 보호자 유형을 선택해 주세요."
           />
-          <Choices<ProfileType>
-            label="보호자 유형"
-            options={[
-              ['individual', '개인', 'user', '개인 보호자'],
-              ['couple', '커플', 'users', '커플 보호자'],
-              ['family', '가족', 'house', '가족 보호자'],
-            ]}
+          <ProfileTypeField
             value={form.profileType}
             onChange={(profileType) => update({ profileType })}
             error={errors.profileType}
           />
           {individual ? (
-            <View style={styles.gender}>
-              <Text style={styles.genderLabel}>성별</Text>
-              <Choices<Gender>
-                label="성별"
-                layout="gender"
-                options={[
-                  ['female', '여성'],
-                  ['male', '남성'],
-                ]}
-                value={saved ?? form.chosenGender}
-                onChange={(chosenGender) => update({ chosenGender })}
-                // 저장된 성별은 바꿀 수 없다. 고른 값만 활성으로 보인다.
-                disabledKeys={saved ? genders.filter((g) => g !== saved) : []}
-                error={errors.gender}
-              />
-              {!saved && (
-                <View style={styles.note}>
-                  <DesignIcon name="leaf" size={18} color="#566341" />
-                  <Text style={styles.noteCopy}>
-                    한 번 설정한 성별은 바꿀 수 없어요.
-                  </Text>
-                </View>
-              )}
-            </View>
+            <GenderField
+              value={form.chosenGender}
+              onChange={(chosenGender) => update({ chosenGender })}
+              error={errors.gender}
+              saved={saved}
+            />
           ) : null}
           <SectionHeader
             number="02"
             title="메이트 찾기 상태"
             description="언제든 다시 바꿀 수 있어요."
           />
-          <Choices<DiscoveryStatus>
-            label="메이트 찾기 상태"
-            layout="discovery"
-            options={[
-              ['searching', '찾는 중', 'sun', '추천과 새로운 관심 보내기'],
-              ['paused', '쉬는 중', 'moon', '기존 관심·대화·약속은 유지'],
-            ]}
+          <DiscoveryStatusField
             value={form.discoveryStatus}
             onChange={(discoveryStatus) => update({ discoveryStatus })}
             error={errors.discoveryStatus}
@@ -343,14 +276,6 @@ const styles = StyleSheet.create({
     letterSpacing: -1,
     marginBottom: 12,
   },
-  gender: { marginTop: 24 },
-  genderLabel: {
-    color: '#332E24',
-    fontSize: 14,
-    lineHeight: 21,
-    fontWeight: '600',
-  },
-  note: { flexDirection: 'row', gap: 10, paddingTop: 2, paddingBottom: 6 },
   actions: { flexDirection: 'row', gap: 12, marginTop: 24 },
   cancel: {
     flex: 1,
@@ -366,5 +291,4 @@ const styles = StyleSheet.create({
   cancelDisabled: { opacity: 0.5 },
   cancelText: { color: '#332E24', fontSize: 14, fontWeight: '600' },
   save: { flex: 1 },
-  noteCopy: { flex: 1, color: '#6C6457', fontSize: 13, lineHeight: 22 },
 });

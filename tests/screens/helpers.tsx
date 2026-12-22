@@ -1,5 +1,6 @@
 // 화면 테스트가 함께 쓰는 렌더링·입력 도구와 로그인 fixture.
 import { afterEach, jest } from '@jest/globals';
+import type { QueryClient } from '@tanstack/react-query';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { TextInput } from 'react-native';
 import LoginScreen from '@/app/login';
@@ -7,10 +8,10 @@ import { TestSessionProvider } from '../TestProviders';
 import { SpinnerProvider } from '@/components/Spinner';
 
 export let screen: ReactTestRenderer;
-export function mount(component: React.ReactElement) {
+export function mount(component: React.ReactElement, client?: QueryClient) {
   act(() => {
     screen = create(
-      <TestSessionProvider>
+      <TestSessionProvider client={client}>
         <SpinnerProvider>{component}</SpinnerProvider>
       </TestSessionProvider>,
     );
@@ -103,8 +104,8 @@ afterEach(() => {
   else process.env.EXPO_PUBLIC_API_BASE_URL = baseUrl;
 });
 
-export function loginForm() {
-  mount(<LoginScreen />);
+export function loginForm(client?: QueryClient) {
+  mount(<LoginScreen />, client);
   input('이메일', 'mate@example.com');
   input('비밀번호', 'Pass123!');
 }

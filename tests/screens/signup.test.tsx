@@ -374,7 +374,7 @@ test('가입 중에 다시 눌러도 요청은 한 번이다', async () => {
   expect(screen.root.findByType(Spinner).props.label).toBe('제출 중이에요');
 });
 
-test('가입 중에 화면을 떠나면 늦은 응답으로 로그인하지 않는다', async () => {
+test('가입 중에 화면을 떠나도 성공 응답을 받으면 토큰을 저장해 로그인을 끝낸다', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   let resolve!: (response: Response) => void;
   mockSignupFetch(
@@ -388,7 +388,11 @@ test('가입 중에 화면을 떠나면 늦은 응답으로 로그인하지 않�
   act(() => screen.unmount());
   resolve(created());
   await flush();
-  expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+  expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
+    expect.any(String),
+    loginResponse.refreshToken,
+    expect.anything(),
+  );
   expect(alert).not.toHaveBeenCalled();
 });
 

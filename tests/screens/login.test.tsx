@@ -5,7 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Alert, TextInput } from 'react-native';
 import LoginScreen from '@/app/login';
 import ProfileScreen from '@/app/profile';
-import { TestSessionProvider } from '../TestProviders';
+import { createTestQueryClient, TestSessionProvider } from '../TestProviders';
 import { Spinner, SpinnerProvider } from '@/components/Spinner';
 import {
   input,
@@ -16,6 +16,7 @@ import {
   press,
   screen,
   text,
+  waitFor,
 } from './helpers';
 
 jest.mock('expo-router', () => ({
@@ -80,7 +81,8 @@ test('잘못된 로그인 입력은 요청하지 않고 이메일만 정규화�
   );
 });
 
-test('로그인 화면을 떠난 뒤 받은 성공 응답으로 세션을 만들지 않는다', async () => {
+// 화면을 떠나도 로그인 요청과 토큰 저장은 끝까지 간다. 성공하면 보호 화면에서 로그인 상태가 보인다.
+test('로그인 화면을 떠나도 성공 응답을 받으면 로그인을 끝낸다', async () => {
   const fetchMock = mockLoginFetch();
   let resolve!: (response: Response) => void;
   fetchMock.mockReturnValueOnce(
@@ -88,20 +90,19 @@ test('로그인 화면을 떠난 뒤 받은 성공 응답으로 세션을 만들
       resolve = done;
     }),
   );
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   loginForm();
-  press('로그인');
-  act(() => {
-    screen.update(
-      <TestSessionProvider>
-        <SpinnerProvider>
-          <ProfileScreen />
-        </SpinnerProvider>
-      </TestSessionProvider>,
-    );
-  });
-  expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  await act(async () => press('로그인'));
+  mountProfile();
+  fetchMock.mockResolvedValueOnce(
+    new Response(JSON.stringify(loginResponse.guardian)),
+  );
+
   await act(async () => resolve(new Response(JSON.stringify(loginResponse))));
-  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+
+  await waitFor(() => expect(text()).toContain('보리네'));
+  expect(screen.root.findAllByType(Redirect)).toHaveLength(0);
+  expect(alert).not.toHaveBeenCalled();
 });
 
 test.each<[string, () => Promise<Response>, string]>([
@@ -253,8 +254,8 @@ test('refresh token 저장에 실패하면 보호 화면에 진입하지 않고 
   expect(screen.root.findByType(Redirect).props.href).toBe('/login');
 });
 
-test('refresh token 저장 중 로그인 화면을 떠나면 저장이 끝난 뒤 삭제하고 세션을 반영하지 않는다', async () => {
-  mockLoginFetch().mockResolvedValueOnce(
+test('refresh token 저장 중 로그인 화면을 떠나도 저장이 끝나면 로그인을 끝내고 토큰을 지우지 않는다', async () => {
+  const fetchMock = mockLoginFetch().mockResolvedValueOnce(
     new Response(JSON.stringify(loginResponse)),
   );
   const save = deferredSave();
@@ -264,33 +265,28 @@ test('refresh token 저장 중 로그인 화면을 떠나면 저장이 끝난 �
   expect(SecureStore.setItemAsync).toHaveBeenCalledTimes(1);
 
   mountProfile();
-  expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
-  await act(async () => save.finish());
-  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
-  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
-  expect(alert).not.toHaveBeenCalled();
-});
-
-test('refresh token 저장 중 로그인 화면을 떠난 뒤 삭제에 실패하면 로그인을 완료한다', async () => {
-  const fetchMock = mockLoginFetch().mockResolvedValueOnce(
-    new Response(JSON.stringify(loginResponse)),
-  );
-  const save = deferredSave();
-  jest
-    .mocked(SecureStore.deleteItemAsync)
-    .mockRejectedValueOnce(new Error('keychain unavailable'));
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  loginForm();
-  await act(async () => press('로그인'));
-
-  mountProfile();
   fetchMock.mockResolvedValueOnce(
     new Response(JSON.stringify(loginResponse.guardian)),
   );
   await act(async () => save.finish());
 
-  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(text()).toContain('보리네'));
+  expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
   expect(screen.root.findAllByType(Redirect)).toHaveLength(0);
-  expect(text()).toContain('보리네');
   expect(alert).not.toHaveBeenCalled();
+});
+
+// 비밀번호는 요청 처리 중에만 메모리에 둔다. mutation 상태에도 남기지 않는다.
+test('로그인 요청이 끝나면 비밀번호가 담긴 요청 값을 Query에 남기지 않는다', async () => {
+  mockLoginFetch().mockResolvedValueOnce(new Response(null, { status: 503 }));
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  const client = createTestQueryClient();
+  loginForm(client);
+
+  await act(async () => press('로그인'));
+
+  await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
+  await waitFor(() =>
+    expect(client.getMutationCache().getAll()).toHaveLength(0),
+  );
 });

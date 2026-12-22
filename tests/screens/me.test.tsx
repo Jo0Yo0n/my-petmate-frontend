@@ -59,7 +59,8 @@ test('중복 제출 없이 로그인하고 내 정보 조회 실패 후 재시�
   const password = screen.root
     .findAllByType(TextInput)
     .find((node) => node.props.accessibilityLabel === '비밀번호')!;
-  act(() => {
+  // useMutation은 요청 함수를 다음 마이크로태스크에 부른다.
+  await act(async () => {
     button().props.onPress();
     password.props.onSubmitEditing();
   });

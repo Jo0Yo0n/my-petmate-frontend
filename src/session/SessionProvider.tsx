@@ -7,40 +7,22 @@ import {
   type ReactNode,
 } from 'react';
 import { useStore } from 'zustand';
-import { isSession, type Session } from '@/api/auth';
-import { apiRequest } from '@/api/client';
 import { guardianKeys, isGuardian, type Guardian } from '@/api/guardians';
 import type { components } from '@/api/openapi';
 import {
   createAuthSession,
-  problemKey,
   type AuthSession,
   type SessionState,
   type WithdrawOutcome,
 } from './authSession';
-import { STORE_FAILED_NOTICE, sessionNoticeOf } from './notices';
-import { deleteRefreshToken, writeRefreshToken } from './tokenStore';
+import { sessionNoticeOf } from './notices';
 import { failureOf, useRestore, type RestoreFailure } from './useRestore';
 
 export { FAREWELL_NOTICE } from './notices';
 export type { RestoreFailure } from './useRestore';
 
-type LoginRequest = components['schemas']['LoginRequest'];
-type SignupRequest = components['schemas']['SignupRequest'];
 type GuardianUpdateRequest = components['schemas']['GuardianUpdateRequest'];
 type FieldError = components['schemas']['FieldError'];
-
-// 'done'은 화면이 더 안내할 것이 없다는 뜻이다. 로그인됐거나 화면을 이미 떠났다.
-export type SignupOutcome =
-  | { kind: 'done' }
-  // 계정은 만들어졌지만 refresh token을 기기에 저장하지 못했다.
-  | { kind: 'not-stored' }
-  // 계정이 만들어졌는지 알 수 없다. 같은 요청을 자동으로 다시 보내지 않는다.
-  | { kind: 'unclear' }
-  | { kind: 'rejected'; fieldErrors: FieldError[] }
-  // 고칠 입력을 알 수 없는 400. 같은 요청을 다시 보내도 실패한다.
-  | { kind: 'invalid-request' }
-  | { kind: 'failed' };
 
 // 'failed'는 통신 실패·5xx·알 수 없는 400·계약과 다른 응답을 모두 담는다.
 // 저장됐는지 앱이 알아내지 않는다. PATCH는 전체 교체라 같은 요청을 다시 보내도 안전하다.
@@ -66,33 +48,11 @@ type Auth = {
     request: GuardianUpdateRequest,
     signal: AbortSignal,
   ) => Promise<ProfileUpdateOutcome>;
-  logout: () => Promise<boolean>;
   withdraw: () => Promise<WithdrawOutcome>;
-  login: (
-    credentials: LoginRequest,
-    signal: AbortSignal,
-  ) => Promise<string | undefined>;
-  signup: (
-    request: SignupRequest,
-    signal: AbortSignal,
-  ) => Promise<SignupOutcome>;
 };
 
 const AuthSessionContext = createContext<AuthSession | null>(null);
 const SessionContext = createContext<Auth | null>(null);
-
-const fallback = '로그인하지 못했어요. 잠시 후 다시 시도해 주세요.';
-
-const signupConflicts = new Map<string, FieldError>([
-  [
-    '409 EMAIL_ALREADY_EXISTS',
-    { field: 'email', reason: '이미 가입된 이메일이에요.' },
-  ],
-  [
-    '409 NICKNAME_ALREADY_EXISTS',
-    { field: 'nickname', reason: '이미 사용 중인 닉네임이에요.' },
-  ],
-]);
 
 // 내 정보 수정에서 닉네임 필드에 표시하는 충돌
 const profileConflicts = new Map<string, FieldError>([
@@ -101,15 +61,6 @@ const profileConflicts = new Map<string, FieldError>([
     { field: 'nickname', reason: '이미 사용 중인 닉네임이에요.' },
   ],
 ]);
-
-async function discardRefreshToken(): Promise<boolean> {
-  try {
-    await deleteRefreshToken();
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -145,78 +96,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     auth.clearEndedBy();
   }, [auth]);
-
-  // 로그인·가입 응답의 토큰을 저장하고 세션을 시작한다. 저장에 실패하면 false다.
-  async function keepSession(session: Session, signal: AbortSignal) {
-    try {
-      await writeRefreshToken(session.refreshToken);
-    } catch {
-      // 기기에 저장하지 못한 토큰이 서버에 남지 않게 폐기를 요청한다.
-      // 결과는 기다리지 않는다. 실패하면 서버 만료까지 남는다.
-      apiRequest('/api/auth/logout', {
-        method: 'POST',
-        json: { refreshToken: session.refreshToken },
-      }).catch(() => {});
-      return false;
-    }
-
-    // 삭제에 실패하면 로그인을 완료해 기기에 남은 토큰과 메모리 세션을 맞춘다.
-    // 사용자가 모르는 저장 세션을 남기지 않기 위해서다.
-    if (signal.aborted && (await discardRefreshToken())) return true;
-    auth.start(session);
-    return true;
-  }
-
-  async function signup(
-    request: SignupRequest,
-    signal: AbortSignal,
-  ): Promise<SignupOutcome> {
-    const result = await apiRequest('/api/auth/signup', {
-      method: 'POST',
-      json: request,
-      signal,
-    });
-    if (signal.aborted) return { kind: 'done' };
-    if (result.kind === 'success' && isSession(result.data)) {
-      return (await keepSession(result.data, signal))
-        ? { kind: 'done' }
-        : { kind: 'not-stored' };
-    }
-    if (result.kind !== 'http-error') return { kind: 'unclear' };
-    const conflict = signupConflicts.get(problemKey(result) ?? '');
-    if (conflict) return { kind: 'rejected', fieldErrors: [conflict] };
-    const { error } = result;
-    if (error.status !== 400) return { kind: 'failed' };
-    return error.kind === 'problem' && error.fieldErrors?.length
-      ? { kind: 'rejected', fieldErrors: error.fieldErrors }
-      : { kind: 'invalid-request' };
-  }
-
-  async function login(credentials: LoginRequest, signal: AbortSignal) {
-    const result = await apiRequest('/api/auth/login', {
-      method: 'POST',
-      json: credentials,
-      signal,
-    });
-    if (signal.aborted) return;
-    if (result.kind === 'success' && isSession(result.data)) {
-      return (await keepSession(result.data, signal))
-        ? undefined
-        : STORE_FAILED_NOTICE;
-    }
-    if (result.kind === 'network-error')
-      return '서버에 연결하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.';
-    if (result.kind === 'http-error' && result.error.kind === 'problem') {
-      const { status, code } = result.error;
-      if (status === 401 && code === 'AUTH_INVALID_CREDENTIALS')
-        return '이메일 또는 비밀번호를 확인해 주세요.';
-      if (status === 403 && code === 'ACCOUNT_RESTRICTED')
-        return '이용이 제한된 계정이에요.';
-      if (status === 403 && code === 'ACCOUNT_WITHDRAWN')
-        return '탈퇴한 계정이에요.';
-    }
-    return fallback;
-  }
 
   const loadGuardian = useCallback(
     async (signal: AbortSignal) => {
@@ -271,11 +150,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [auth],
   );
 
-  // 기기 로그아웃 완료 여부를 반환한다. 서버 폐기 결과는 반영하지 않는다.
-  function logout() {
-    return auth.logout();
-  }
-
   const withdraw = useCallback(() => auth.withdraw(), [auth]);
 
   return (
@@ -292,11 +166,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           retryRestore,
           skipRestore,
           clearSessionNotice,
-          login,
-          signup,
           loadGuardian,
           updateProfile,
-          logout,
           withdraw,
         }}
       >

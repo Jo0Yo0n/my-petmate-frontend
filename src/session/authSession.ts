@@ -111,6 +111,8 @@ export function createAuthSession({
   let renewing: { generation: number; promise: Promise<Renewal> } | null = null;
   // 로그아웃 진행 중이면 true. 새 보호 요청과 새 갱신을 막는다.
   let closing = false;
+  // 로그아웃이 진행 중이면 그 Promise. 중복 호출은 같은 결과를 받는다.
+  let loggingOut: Promise<boolean> | null = null;
   // 탈퇴 요청이 진행 중이면 그 Promise. 중복 호출은 같은 결과를 받는다.
   let withdrawing: Promise<WithdrawOutcome> | null = null;
   // 서버가 탈퇴를 끝냈지만 기기 정리가 남은 세션의 세대. 없으면 정리할 것이 없다.
@@ -133,6 +135,27 @@ export function createAuthSession({
       generation,
       endedBy: undefined,
     });
+  }
+
+  /**
+   * 로그인·가입 응답의 refresh token을 기기에 저장하고 세션을 시작한다.
+   * 저장에 실패하면 세션을 시작하지 않고 false를 반환한다.
+   * 화면을 떠나도 끝까지 진행한다. 성공하면 사용자는 보호 화면에서 로그인 상태를 본다.
+   */
+  async function keepSession(session: Session): Promise<boolean> {
+    try {
+      await writeRefreshToken(session.refreshToken);
+    } catch {
+      // 기기에 저장하지 못한 토큰이 서버에 남지 않게 폐기를 요청한다.
+      // 결과는 기다리지 않는다. 실패하면 서버 만료까지 남는다.
+      apiRequest('/api/auth/logout', {
+        method: 'POST',
+        json: { refreshToken: session.refreshToken },
+      }).catch(() => {});
+      return false;
+    }
+    start(session);
+    return true;
   }
 
   /**
@@ -292,8 +315,18 @@ export function createAuthSession({
   /**
    * 로그아웃한다. 기기 토큰을 지웠으면 true, 지우지 못해 세션을 유지하면 false다.
    * 진행 중인 갱신의 응답과 새 refresh 저장을 기다린 뒤 최신 refresh로 서버 폐기를 보낸다.
+   * 진행 중이면 같은 요청을 함께 쓴다. 서버 폐기를 두 번 보내지 않는다.
    */
-  async function logout(): Promise<boolean> {
+  function logout(): Promise<boolean> {
+    if (loggingOut) return loggingOut;
+    const promise = runLogout().finally(() => {
+      if (loggingOut === promise) loggingOut = null;
+    });
+    loggingOut = promise;
+    return promise;
+  }
+
+  async function runLogout(): Promise<boolean> {
     closing = true;
     try {
       const started = generationNow();
@@ -374,6 +407,7 @@ export function createAuthSession({
     store,
     clearEndedBy,
     start,
+    keepSession,
     end,
     updateGuardian,
     refresh,

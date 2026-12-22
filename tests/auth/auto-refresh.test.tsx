@@ -8,8 +8,13 @@ import type { components } from '@/api/openapi';
 import { RequestError } from '@/api/requestError';
 import { createQueryClient } from '@/lib/queryClient';
 import ProfileScreen from '@/app/profile';
-import { createAuthSession, dataOrThrow } from '@/session/authSession';
-import { useSession } from '@/session/SessionProvider';
+import {
+  createAuthSession,
+  dataOrThrow,
+  type AuthSession,
+} from '@/session/authSession';
+import { login as requestLogin } from '@/features/auth/login';
+import { useAuthSession, useSession } from '@/session/SessionProvider';
 import { createTestQueryClient, TestSessionProvider } from '../TestProviders';
 import { SpinnerProvider } from '@/components/Spinner';
 
@@ -250,12 +255,15 @@ test('refresh 요청이 AUTH_TOKEN_EXPIRED를 받아도 갱신하지 않는다',
   expect(calls).toHaveLength(1);
 });
 
-// 로그인·로그아웃은 SessionProvider가 보내므로 화면 없이 Provider 값만 관찰한다.
+// 화면 없이 Provider 값을 관찰하고, 로그인·로그아웃은 그 Provider의 세션으로 보낸다.
 let session: ReturnType<typeof useSession>;
+let appAuth: AuthSession;
 function Probe() {
   const value = useSession();
+  const auth = useAuthSession();
   useEffect(() => {
     session = value;
+    appAuth = auth;
   });
   return null;
 }
@@ -276,7 +284,7 @@ const credentials = { email: 'mate@example.com', password: 'fixture-pass' };
 
 test('로그인이 AUTH_TOKEN_EXPIRED를 받아도 갱신하지 않는다', async () => {
   await startApp();
-  const login = session.login(credentials, new AbortController().signal);
+  const login = requestLogin(appAuth, credentials);
   await settle();
   await act(() => answer(callsTo('/api/auth/login')[0], expired()));
 
@@ -289,7 +297,7 @@ test('로그인이 AUTH_TOKEN_EXPIRED를 받아도 갱신하지 않는다', asyn
 
 test('로그아웃이 AUTH_TOKEN_EXPIRED를 받아도 갱신하지 않는다', async () => {
   await startApp();
-  const login = session.login(credentials, new AbortController().signal);
+  const login = requestLogin(appAuth, credentials);
   await settle();
   await act(() =>
     answer(callsTo('/api/auth/login')[0], ok({ ...tokens(1), guardian })),
@@ -300,7 +308,7 @@ test('로그아웃이 AUTH_TOKEN_EXPIRED를 받아도 갱신하지 않는다', a
   expect(session.guardian?.nickname).toBe('보리네');
 
   await act(async () => {
-    expect(await session.logout()).toBe(true);
+    expect(await appAuth.logout()).toBe(true);
   });
   await answer(callsTo('/api/auth/logout')[0], expired());
 
@@ -316,7 +324,7 @@ async function signInApp(client?: QueryClient) {
   await logIn(1, guardian);
 }
 async function logIn(n: number, account: typeof guardian) {
-  const login = session.login(credentials, new AbortController().signal);
+  const login = requestLogin(appAuth, credentials);
   await settle();
   await act(() =>
     answer(
@@ -400,7 +408,7 @@ test('보호 요청이 AUTH_TOKEN_INVALID로 세션을 끝내면 로그인 안�
 test('직접 로그아웃하면 로그인 안내를 남기지 않는다', async () => {
   await signInApp();
   await act(async () => {
-    expect(await session.logout()).toBe(true);
+    expect(await appAuth.logout()).toBe(true);
   });
 
   expect(session.guardian).toBeNull();
@@ -514,7 +522,7 @@ async function signInProfile() {
       </TestSessionProvider>,
     );
   });
-  const login = session.login(credentials, new AbortController().signal);
+  const login = requestLogin(appAuth, credentials);
   await settle();
   await act(() =>
     answer(callsTo('/api/auth/login')[0], ok({ ...tokens(1), guardian })),
@@ -872,6 +880,17 @@ test('갱신이 통신 실패로 끝난 뒤 늦게 온 만료 응답은 갱신�
   expect((await late).kind).toBe('success');
 });
 
+test('로그아웃을 두 번 불러도 서버 로그아웃과 기기 토큰 삭제는 한 번이다', async () => {
+  const auth = signedIn();
+
+  const results = await Promise.all([auth.logout(), auth.logout()]);
+
+  expect(results).toEqual([true, true]);
+  expect(callsTo('/api/auth/logout')).toHaveLength(1);
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+  expect(auth.store.getState().tokens).toBeNull();
+});
+
 test('기기 토큰 삭제에 실패해 로그아웃이 안 되면 이후 보호 요청은 그대로 보낸다', async () => {
   jest
     .mocked(SecureStore.deleteItemAsync)
@@ -899,7 +918,7 @@ test('로그아웃하면 Query 캐시의 보호자 정보가 지워진다', asyn
   expect(cachedGuardians(client)).toHaveLength(1);
 
   await act(async () => {
-    expect(await session.logout()).toBe(true);
+    expect(await appAuth.logout()).toBe(true);
   });
 
   expect(cachedGuardians(client)).toHaveLength(0);
@@ -936,7 +955,7 @@ test('로그아웃 전에 보낸 내 정보 조회 응답이 늦게 와도 다�
   await settle();
   const lateMe = pending('/api/guardians/me')[0];
   await act(async () => {
-    expect(await session.logout()).toBe(true);
+    expect(await appAuth.logout()).toBe(true);
   });
   await logIn(2, otherAccount);
 
@@ -966,7 +985,7 @@ test('로그아웃 전에 보낸 저장 응답이 늦게 와도 다음 계정의
   await settle();
   const lateSave = pending('/api/guardians/me')[0];
   await act(async () => {
-    expect(await session.logout()).toBe(true);
+    expect(await appAuth.logout()).toBe(true);
   });
   await logIn(2, otherAccount);
 
