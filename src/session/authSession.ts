@@ -1,16 +1,17 @@
+import { createStore } from 'zustand/vanilla';
+import { isTokens, type Session, type Tokens } from '@/api/auth';
 import { apiRequest, type ApiResult } from '@/api/client';
-import type { components } from '@/api/openapi';
+import type { Guardian } from '@/api/guardians';
+import { RequestError } from '@/api/requestError';
 import { deleteRefreshToken, writeRefreshToken } from './tokenStore';
 
-type Guardian = components['schemas']['Guardian'];
-export type Tokens = Pick<
-  components['schemas']['TokenResponse'],
-  'accessToken' | 'refreshToken'
->;
-export type Session = Tokens & { guardian: Guardian };
+export type { Session, Tokens } from '@/api/auth';
 
 // 'session-ended'는 요청 도중 세션이 끝나 결과를 버렸다는 뜻이다.
-export type AuthorizedResult = ApiResult | { kind: 'session-ended' };
+// refreshFailed는 토큰 갱신이 실패해 원 요청을 다시 보내지 못했다는 표시다.
+export type AuthorizedResult = (ApiResult | { kind: 'session-ended' }) & {
+  refreshFailed?: true;
+};
 
 type RequestOptions = Omit<
   NonNullable<Parameters<typeof apiRequest>[1]>,
@@ -29,6 +30,18 @@ export function problemKey(result: AuthorizedResult): string | undefined {
     : undefined;
 }
 
+/**
+ * 쿼리 함수용. 성공 응답의 본문을 돌려주고, 실패면 RequestError를 던진다.
+ * Query의 재시도 판단이 이 오류를 본다.
+ */
+export function dataOrThrow(result: AuthorizedResult): unknown {
+  if (result.kind === 'success') return result.data;
+  // Query는 undefined 결과를 실패로 보므로 빈 응답은 null로 돌려준다.
+  if (result.kind === 'empty') return null;
+  const status = result.kind === 'http-error' ? result.error.status : undefined;
+  throw new RequestError(result.kind, status, result.refreshFailed === true);
+}
+
 const EXPIRED = '401 AUTH_TOKEN_EXPIRED';
 
 export const REFRESH_STORE_FAILED = 'REFRESH_STORE_FAILED';
@@ -40,6 +53,34 @@ export const WITHDRAWN_BY_USER = 'WITHDRAWN_BY_USER';
 export type WithdrawOutcome =
   'done' | 'cleanup-failed' | 'unclear' | 'session-ended';
 
+// 시작 복원의 진행 상태. 'done'은 복원이 끝났다는 뜻이고 인증 여부는 tokens로 판단한다.
+export type RestoreStep =
+  | { step: 'read' }
+  | { step: 'refresh'; staleRefreshToken: string }
+  | { step: 'save'; tokens: Tokens }
+  | { step: 'me'; tokens: Tokens };
+export type RestoreState =
+  | { status: 'restoring' }
+  | { status: 'retryNeeded'; resumeAt: RestoreStep }
+  | { status: 'done'; message?: string };
+
+/** 세션 저장소의 상태. 기기에 저장하지 않는다. 보호자 정보는 Query 캐시가 가진다. */
+export type SessionState = {
+  tokens: Tokens | null;
+  // 로그인·복원 성공·세션 종료 때 올린다. 시작할 때와 값이 다르면 비동기 결과를 버린다.
+  generation: number;
+  // 서버 거부("401 AUTH_TOKEN_INVALID" 등)나 REFRESH_STORE_FAILED로 세션이 끝난 원인
+  endedBy: string | undefined;
+  restore: RestoreState;
+};
+
+type SessionCallbacks = {
+  // 현재 세대의 보호자 정보가 정해졌다. Provider가 Query 캐시에 넣는다.
+  onGuardianChange?: (generation: number, guardian: Guardian) => void;
+  // 세션이 끝났다. Provider가 Query 캐시를 비운다.
+  onSessionEnd?: () => void;
+};
+
 // 이 응답을 받으면 갱신 없이 세션을 끝낸다.
 const sessionRejections = new Set([
   '401 AUTH_TOKEN_INVALID',
@@ -48,30 +89,23 @@ const sessionRejections = new Set([
   '403 ACCOUNT_WITHDRAWN',
 ]);
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-export function isTokens(value: unknown): value is Tokens {
-  return (
-    isRecord(value) &&
-    typeof value.accessToken === 'string' &&
-    !!value.accessToken.trim() &&
-    typeof value.refreshToken === 'string' &&
-    !!value.refreshToken.trim()
-  );
-}
-
 /**
  * 한 앱 실행의 세션을 소유한다. 토큰·진행 중 갱신·세션 세대 번호를 React 밖에 두고
- * 화면은 subscribe/getSession/getEndedBy로 바뀐 값만 받는다.
+ * 화면은 store를 selector로 구독한다. QueryClient는 모르고 콜백으로만 알린다.
  */
-export function createAuthSession() {
-  let session: Session | null = null;
-  // 로그인·복원 성공·세션 종료 때 올린다. 시작할 때와 값이 다르면 비동기 결과를 버린다.
-  let generation = 0;
-  // 서버 거부("401 AUTH_TOKEN_INVALID" 등)나 REFRESH_STORE_FAILED로 세션이 끝나면 해당 원인을 남기는 변수
-  let endedBy: string | undefined;
+export function createAuthSession({
+  onGuardianChange,
+  onSessionEnd,
+}: SessionCallbacks = {}) {
+  const store = createStore<SessionState>()(() => ({
+    tokens: null,
+    generation: 0,
+    endedBy: undefined,
+    restore: { status: 'restoring' },
+  }));
+  const current = () => store.getState().tokens;
+  const generationNow = () => store.getState().generation;
+
   let refreshing: { refreshToken: string; promise: Promise<ApiResult> } | null =
     null;
   let renewing: { generation: number; promise: Promise<Renewal> } | null = null;
@@ -81,42 +115,24 @@ export function createAuthSession() {
   let withdrawing: Promise<WithdrawOutcome> | null = null;
   // 서버가 탈퇴를 끝냈지만 기기 정리가 남은 세션의 세대. 없으면 정리할 것이 없다.
   let withdrawnGeneration: number | null = null;
-  const listeners = new Set<() => void>();
-
-  function publish(next: Session | null) {
-    session = next;
-    listeners.forEach((listener) => listener());
-  }
-
-  function subscribe(listener: () => void) {
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  }
-
-  function getSession() {
-    return session;
-  }
-
-  function getGeneration() {
-    return generation;
-  }
-
-  function getEndedBy() {
-    return endedBy;
-  }
 
   function clearEndedBy() {
-    if (endedBy === undefined) return;
-    endedBy = undefined;
-    publish(session);
+    if (store.getState().endedBy === undefined) return;
+    store.setState({ endedBy: undefined });
   }
 
-  function start(next: Session) {
-    generation += 1;
-    endedBy = undefined;
-    publish(next);
+  /**
+   * 세션을 시작한다. 보호자를 캐시에 먼저 넣고 세션을 알린다.
+   * 반대 순서면 "로그인됐는데 보호자 없음"인 화면이 한 번 그려진다.
+   */
+  function start({ accessToken, refreshToken, guardian }: Session) {
+    const generation = generationNow() + 1;
+    onGuardianChange?.(generation, guardian);
+    store.setState({
+      tokens: { accessToken, refreshToken },
+      generation,
+      endedBy: undefined,
+    });
   }
 
   /**
@@ -124,10 +140,13 @@ export function createAuthSession() {
    * reason은 종료 사유이며 사용자가 직접 로그아웃하면 없다.
    */
   function end(expected: number, reason?: string) {
-    if (expected !== generation) return false;
-    generation += 1;
-    endedBy = reason;
-    publish(null);
+    if (expected !== generationNow()) return false;
+    store.setState({
+      tokens: null,
+      generation: expected + 1,
+      endedBy: reason,
+    });
+    onSessionEnd?.();
     return true;
   }
 
@@ -141,8 +160,8 @@ export function createAuthSession() {
   }
 
   function updateGuardian(expected: number, guardian: Guardian) {
-    if (expected !== generation || !session) return;
-    publish({ ...session, guardian });
+    if (expected !== generationNow() || !current()) return;
+    onGuardianChange?.(expected, guardian);
   }
 
   /**
@@ -172,10 +191,11 @@ export function createAuthSession() {
   }
 
   async function runRenewal(expected: number): Promise<Renewal> {
-    if (expected !== generation || !session) return ENDED;
+    const before = current();
+    if (expected !== generationNow() || !before) return ENDED;
 
-    const result = await refresh(session.refreshToken);
-    if (expected !== generation || !session) return ENDED;
+    const result = await refresh(before.refreshToken);
+    if (expected !== generationNow() || !current()) return ENDED;
     if (result.kind !== 'success' || !isTokens(result.data)) {
       // /refresh 요청의 통신 실패·5xx는 자동으로 반복하지 않는다. 응답 유실이었다면 사용자가 다시 시도할 때
       // 이전 refresh가 AUTH_REFRESH_INVALID로 거부되어 여기서 세션이 끝난다.
@@ -198,7 +218,7 @@ export function createAuthSession() {
       await endAndDiscard(expected, REFRESH_STORE_FAILED);
       return ENDED;
     }
-    if (expected !== generation || !session) {
+    if (expected !== generationNow() || !current()) {
       // 저장하는 동안 다른 요청의 거부로 세션이 끝났다면 그 삭제가 저장보다 먼저 끝났을 수 있다.
       // 방금 쓴 refresh가 재시작 때 끝난 세션을 복원하지 않도록 한 번 더 지운다.
       try {
@@ -208,7 +228,7 @@ export function createAuthSession() {
       }
       return ENDED;
     }
-    publish({ ...session, accessToken, refreshToken });
+    store.setState({ tokens: { accessToken, refreshToken } });
     return { ok: true };
   }
 
@@ -231,12 +251,12 @@ export function createAuthSession() {
     path: `/api/${string}`,
     options: RequestOptions = {},
   ): Promise<AuthorizedResult> {
-    const expected = generation;
-    const sentToken = session?.accessToken;
+    const expected = generationNow();
+    const sentToken = current()?.accessToken;
     if (!sentToken || closing) return { kind: 'session-ended' };
 
     const firstTry = await send(path, options, sentToken);
-    if (expected !== generation) return { kind: 'session-ended' };
+    if (expected !== generationNow()) return { kind: 'session-ended' };
     if (problemKey(firstTry) !== EXPIRED) {
       await endsSessionIfRejected(expected, firstTry);
       return firstTry;
@@ -244,17 +264,21 @@ export function createAuthSession() {
     if (closing) return { kind: 'session-ended' };
 
     // 이미 다른 요청이 갱신했으면 새 회전 없이 현재 토큰으로 재시도한다.
-    if (session?.accessToken === sentToken) {
+    if (current()?.accessToken === sentToken) {
       const renewal = await renewToken(expected);
-      if (!renewal.ok) return renewal.result;
+      if (!renewal.ok) {
+        return renewal.result.kind === 'session-ended'
+          ? renewal.result
+          : { ...renewal.result, refreshFailed: true };
+      }
     }
-    const currentToken = session?.accessToken;
-    if (expected !== generation || !currentToken) {
+    const currentToken = current()?.accessToken;
+    if (expected !== generationNow() || !currentToken) {
       return { kind: 'session-ended' };
     }
 
     const retried = await send(path, options, currentToken);
-    if (expected !== generation) return { kind: 'session-ended' };
+    if (expected !== generationNow()) return { kind: 'session-ended' };
     await endsSessionIfRejected(expected, retried);
     return retried;
   }
@@ -272,14 +296,14 @@ export function createAuthSession() {
   async function logout(): Promise<boolean> {
     closing = true;
     try {
-      const started = generation;
+      const started = generationNow();
       if (renewing) await renewing.promise.catch(() => {});
-      if (started !== generation) {
+      if (started !== generationNow()) {
         clearEndedBy();
         return true;
       }
 
-      const refreshToken = session?.refreshToken;
+      const refreshToken = current()?.refreshToken;
       if (refreshToken) {
         apiRequest('/api/auth/logout', {
           method: 'POST',
@@ -315,17 +339,17 @@ export function createAuthSession() {
   async function runWithdrawal(): Promise<WithdrawOutcome> {
     // 서버 탈퇴는 끝났고 기기 정리만 남은 재시도다. 탈퇴 요청은 다시 보내지 않는다.
     // 그사이 세션이 바뀌었다면 남은 정리는 의미가 없으므로 버리고 새로 시작한다.
-    if (withdrawnGeneration === generation) {
+    if (withdrawnGeneration === generationNow()) {
       return finishWithdrawal(withdrawnGeneration);
     }
     withdrawnGeneration = null;
 
-    const started = generation;
+    const started = generationNow();
     const result = await request('/api/guardians/me/withdraw', {
       method: 'POST',
     });
     // 거부로 세션이 끝났다면 안내는 endedBy에 남아 있다.
-    if (result.kind === 'session-ended' || started !== generation) {
+    if (result.kind === 'session-ended' || started !== generationNow()) {
       return 'session-ended';
     }
     if (result.kind !== 'empty') return 'unclear';
@@ -347,10 +371,7 @@ export function createAuthSession() {
   }
 
   return {
-    subscribe,
-    getSession,
-    getGeneration,
-    getEndedBy,
+    store,
     clearEndedBy,
     start,
     end,

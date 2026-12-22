@@ -1,7 +1,7 @@
 import { Redirect } from 'expo-router';
-import { useSession } from '@/session/SessionProvider';
+import { useSessionStore } from '@/session/SessionProvider';
 
 export default function Index() {
-  const { guardian } = useSession();
-  return <Redirect href={guardian ? '/profile' : '/login'} />;
+  const isAuthenticated = useSessionStore((s) => s.tokens !== null);
+  return <Redirect href={isAuthenticated ? '/profile' : '/login'} />;
 }

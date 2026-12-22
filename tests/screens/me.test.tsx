@@ -5,7 +5,7 @@ import { Alert, TextInput } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import LoginScreen from '@/app/login';
 import ProfileScreen from '@/app/profile';
-import { SessionProvider } from '@/session/SessionProvider';
+import { TestSessionProvider } from '../TestProviders';
 import { Spinner, SpinnerProvider } from '@/components/Spinner';
 import {
   loginForm,
@@ -15,6 +15,7 @@ import {
   press,
   screen,
   text,
+  waitFor,
 } from './helpers';
 
 jest.mock('expo-router', () => ({
@@ -76,11 +77,11 @@ test('중복 제출 없이 로그인하고 내 정보 조회 실패 후 재시�
   );
   act(() => {
     screen.update(
-      <SessionProvider>
+      <TestSessionProvider>
         <SpinnerProvider>
           <ProfileScreen />
         </SpinnerProvider>
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
   expect(screen.root.findByType(Spinner).props.label).toBe(
@@ -103,7 +104,7 @@ test('중복 제출 없이 로그인하고 내 정보 조회 실패 후 재시�
     ),
   );
   await act(async () => press('다시 시도'));
-  expect(text()).toContain('조회한 닉네임');
+  await waitFor(() => expect(text()).toContain('조회한 닉네임'));
   expect(text()).toContain('기본 프로필 이미지');
   expect(text()).toContain('서울특별시 마포구 연남동');
   expect(text()).toContain('토요일 09:00–10:00');
@@ -147,11 +148,11 @@ test('내 정보 조회가 세션 거부를 받으면 화면을 떠난 뒤 로�
   );
   await act(async () => {
     screen.update(
-      <SessionProvider>
+      <TestSessionProvider>
         <SpinnerProvider>
           <ProfileScreen />
         </SpinnerProvider>
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
   expect(screen.root.findByType(Redirect).props.href).toBe('/login');
@@ -159,11 +160,11 @@ test('내 정보 조회가 세션 거부를 받으면 화면을 떠난 뒤 로�
 
   await act(async () => {
     screen.update(
-      <SessionProvider>
+      <TestSessionProvider>
         <SpinnerProvider>
           <LoginScreen />
         </SpinnerProvider>
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
   expect(alert).toHaveBeenCalledTimes(1);

@@ -5,7 +5,8 @@ import { Alert, Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import LoginScreen from '@/app/login';
 import { RestoreGate } from '@/features/auth/components/RestoreGate';
-import { SessionProvider, useSession } from '@/session/SessionProvider';
+import { useSession } from '@/session/SessionProvider';
+import { TestSessionProvider } from '../TestProviders';
 import { SpinnerProvider } from '@/components/Spinner';
 
 jest.mock('expo-router', () => ({
@@ -90,11 +91,11 @@ async function startApp(
   { strict = false } = {},
 ) {
   const tree = (
-    <SessionProvider>
+    <TestSessionProvider>
       <SpinnerProvider>
         <RestoreGate>{child}</RestoreGate>
       </SpinnerProvider>
-    </SessionProvider>
+    </TestSessionProvider>
   );
   await act(async () => {
     screen = create(strict ? <StrictMode>{tree}</StrictMode> : tree);
@@ -323,13 +324,13 @@ test.each([
     // 로그인 화면을 다시 열어도 같은 안내가 다시 뜨지 않는다.
     await act(async () => {
       screen.update(
-        <SessionProvider>
+        <TestSessionProvider>
           <SpinnerProvider>
             <RestoreGate>
               <LoginScreen key="again" />
             </RestoreGate>
           </SpinnerProvider>
-        </SessionProvider>,
+        </TestSessionProvider>,
       );
     });
     expect(Alert.alert).toHaveBeenCalledTimes(1);

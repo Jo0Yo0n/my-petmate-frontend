@@ -3,16 +3,16 @@ import { afterEach, jest } from '@jest/globals';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { TextInput } from 'react-native';
 import LoginScreen from '@/app/login';
-import { SessionProvider } from '@/session/SessionProvider';
+import { TestSessionProvider } from '../TestProviders';
 import { SpinnerProvider } from '@/components/Spinner';
 
 export let screen: ReactTestRenderer;
 export function mount(component: React.ReactElement) {
   act(() => {
     screen = create(
-      <SessionProvider>
+      <TestSessionProvider>
         <SpinnerProvider>{component}</SpinnerProvider>
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
 }
@@ -51,6 +51,22 @@ export async function flush() {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
+}
+
+/**
+ * 단언이 통과할 때까지 한 틱씩 기다린다. 끝내 실패하면 마지막 오류를 던진다.
+ * Query 캐시는 변경을 다음 틱에 알리므로, 응답이 몇 틱 뒤에 화면에 오는지 고정하지 않는다.
+ */
+export async function waitFor(assertion: () => void, ticks = 20) {
+  for (let tick = 0; ; tick += 1) {
+    try {
+      assertion();
+      return;
+    } catch (error) {
+      if (tick >= ticks) throw error;
+      await flush();
+    }
+  }
 }
 
 const region = (id: string, name: string, level: string) => ({

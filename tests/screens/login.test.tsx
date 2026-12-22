@@ -5,7 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Alert, TextInput } from 'react-native';
 import LoginScreen from '@/app/login';
 import ProfileScreen from '@/app/profile';
-import { SessionProvider } from '@/session/SessionProvider';
+import { TestSessionProvider } from '../TestProviders';
 import { Spinner, SpinnerProvider } from '@/components/Spinner';
 import {
   input,
@@ -92,11 +92,11 @@ test('로그인 화면을 떠난 뒤 받은 성공 응답으로 세션을 만들
   press('로그인');
   act(() => {
     screen.update(
-      <SessionProvider>
+      <TestSessionProvider>
         <SpinnerProvider>
           <ProfileScreen />
         </SpinnerProvider>
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
   expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true);
@@ -180,11 +180,11 @@ test('로그인 필수 입력 오류에서는 제출을 시작하지 않는다',
 function mountProfile() {
   act(() => {
     screen.update(
-      <SessionProvider>
+      <TestSessionProvider>
         <SpinnerProvider>
           <ProfileScreen />
         </SpinnerProvider>
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
 }

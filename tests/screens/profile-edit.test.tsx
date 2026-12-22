@@ -4,7 +4,7 @@ import { act } from 'react-test-renderer';
 import { Alert, TextInput } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import ProfileEditScreen from '@/app/profile-edit';
-import { SessionProvider } from '@/session/SessionProvider';
+import { TestSessionProvider } from '../TestProviders';
 import { SpinnerProvider } from '@/components/Spinner';
 import {
   input,
@@ -84,11 +84,11 @@ async function openEdit(guardian: object = {}) {
 function show(key = 'edit') {
   act(() => {
     screen.update(
-      <SessionProvider>
+      <TestSessionProvider>
         <SpinnerProvider>
           <ProfileEditScreen key={key} />
         </SpinnerProvider>
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
 }
@@ -322,9 +322,9 @@ test('계약과 다른 2xx 응답은 저장 실패로 안내한다', async () =>
 function leaveScreen() {
   act(() => {
     screen.update(
-      <SessionProvider>
+      <TestSessionProvider>
         <SpinnerProvider>{null}</SpinnerProvider>
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
 }

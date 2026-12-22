@@ -1,17 +1,15 @@
 import { apiRequest } from './client';
+import { isRecord } from './isRecord';
 import type { components } from './openapi';
 
 export type Region = components['schemas']['Region'];
 
 function isRegion(value: unknown): value is Region {
-  if (typeof value !== 'object' || value === null) return false;
-  const region = value as Record<string, unknown>;
   return (
-    typeof region.id === 'string' &&
-    typeof region.name === 'string' &&
-    (region.level === 'sido' ||
-      region.level === 'sgg' ||
-      region.level === 'umd')
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    (value.level === 'sido' || value.level === 'sgg' || value.level === 'umd')
   );
 }
 

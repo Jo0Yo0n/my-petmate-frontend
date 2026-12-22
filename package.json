@@ -12,6 +12,7 @@
     "openapi:generate": "npm exec --yes --package=openapi-typescript@7.13.0 --package=typescript@5.9.3 -- openapi-typescript ../my-petmate-server/docs/openapi.yaml -o src/api/openapi.d.ts"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.108.9",
     "expo": "~57.0.34",
     "expo-build-properties": "~57.0.24",
     "expo-constants": "~57.0.22",
@@ -28,7 +29,8 @@
     "react-native-reanimated": "4.5.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
-    "react-native-worklets": "0.10.1"
+    "react-native-worklets": "0.10.1",
+    "zustand": "^5.1.1"
   },
   "jest": {
     "preset": "jest-expo",
