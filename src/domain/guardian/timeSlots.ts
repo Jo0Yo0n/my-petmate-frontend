@@ -1,4 +1,4 @@
-import type { components } from '../api/openapi';
+import type { components } from '@/api/openapi';
 
 export type TimeSlot = components['schemas']['AvailableTimeSlot'];
 

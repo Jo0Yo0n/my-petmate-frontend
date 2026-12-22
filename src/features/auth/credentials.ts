@@ -15,14 +15,6 @@ export function validateEmail(value: string) {
   }
 }
 
-export function validateNickname(nickname: string) {
-  if (!nickname) return '닉네임을 입력해 주세요.';
-  if (nickname.length < 2 || nickname.length > 20)
-    return '닉네임은 2~20자로 입력해 주세요.';
-  if (!/^[a-zA-Z가-힣0-9]+( [a-zA-Z가-힣0-9]+)*$/.test(nickname))
-    return '한글·영문·숫자만 쓸 수 있어요. 공백은 가운데에 한 칸씩만 돼요.';
-}
-
 export function validateSignupPassword(password: string) {
   if (!password) return '비밀번호를 입력해 주세요.';
   if (

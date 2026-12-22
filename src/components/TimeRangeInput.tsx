@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { clock, minutes } from '../signup/time';
+import { clock, minutes } from '@/domain/guardian/timeSlots';
 
 const minutesPerDay = 24 * 60;
 

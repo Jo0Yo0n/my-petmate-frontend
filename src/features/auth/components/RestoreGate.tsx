@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { PrimaryButton } from '../components/PrimaryButton';
-import { Spinner } from '../components/Spinner';
-import { useSession, type RestoreFailure } from './SessionProvider';
+import { PrimaryButton } from '@/components/PrimaryButton';
+import { Spinner } from '@/components/Spinner';
+import { useSession, type RestoreFailure } from '@/session/SessionProvider';
 
 const failureMessages: Record<RestoreFailure, string> = {
   storage:

@@ -2,7 +2,7 @@ import { test, expect } from '@jest/globals';
 import { useState } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Text, TextInput } from 'react-native';
-import { TextField } from '../../src/components/TextField';
+import { TextField } from '@/components/TextField';
 
 function ControlledField() {
   const [value, setValue] = useState('');

@@ -2,8 +2,8 @@ import { expect, jest, test } from '@jest/globals';
 import { act } from 'react-test-renderer';
 import { ActionSheetIOS, Alert, Image, Modal } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { SignupPhotoPicker } from '../../src/components/SignupPhotoPicker';
-import { Spinner } from '../../src/components/Spinner';
+import { ProfilePhotoPicker } from '@/features/guardian/components/ProfilePhotoPicker';
+import { Spinner } from '@/components/Spinner';
 import { mount, press, screen, text } from '../screens/helpers';
 
 jest.mock('expo-secure-store', () => ({
@@ -33,7 +33,7 @@ test('iOS 기본 메뉴에서 사진을 선택하고 취소 시 기존 사진을
       assets: [{ uri: 'file:///test/profile.jpg', width: 100, height: 100 }],
     })
     .mockResolvedValueOnce({ canceled: true, assets: null });
-  mount(<SignupPhotoPicker />);
+  mount(<ProfilePhotoPicker />);
   press('보호자 사진 변경');
   expect(sheet).toHaveBeenLastCalledWith(
     expect.objectContaining({
@@ -68,7 +68,7 @@ test('사진 선택 실패를 안내하고 다시 기본 메뉴를 열 수 있�
     .mocked(ImagePicker.launchImageLibraryAsync)
     .mockRejectedValueOnce(new Error('picker failed'));
   const alert = jest.spyOn(Alert, 'alert');
-  mount(<SignupPhotoPicker />);
+  mount(<ProfilePhotoPicker />);
   press('보호자 사진 변경');
   await choosePhotoOption(1);
   expect(alert).toHaveBeenLastCalledWith(
@@ -94,7 +94,7 @@ test.each(['success', 'cancel', 'failure'] as const)(
         reject = rejectResult;
       }),
     );
-    mount(<SignupPhotoPicker />);
+    mount(<ProfilePhotoPicker />);
     const nativeModalCount = screen.root.findAllByType(Modal).length;
     const spinners = () =>
       screen.root.findAllByProps({ accessibilityRole: 'progressbar' });

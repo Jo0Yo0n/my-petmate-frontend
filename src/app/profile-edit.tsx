@@ -11,15 +11,16 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { components } from '../api/openapi';
-import { useSession } from '../auth/SessionProvider';
-import { validateNickname } from '../auth/validation';
-import { Choices, Section } from '../components/SignupChoices';
-import { DesignIcon } from '../components/DesignIcon';
-import { PrimaryButton } from '../components/PrimaryButton';
-import { SignupActivityFields } from '../components/SignupActivityFields';
-import { Spinner } from '../components/Spinner';
-import { TextField } from '../components/TextField';
+import type { components } from '@/api/openapi';
+import { useSession } from '@/session/SessionProvider';
+import { validateNickname } from '@/domain/guardian/validation';
+import { Choices } from '@/components/Choices';
+import { SectionHeader } from '@/components/SectionHeader';
+import { DesignIcon } from '@/components/DesignIcon';
+import { PrimaryButton } from '@/components/PrimaryButton';
+import { ActivityFields } from '@/features/guardian/components/ActivityFields';
+import { Spinner } from '@/components/Spinner';
+import { TextField } from '@/components/TextField';
 import {
   buildUpdateRequest,
   formFromGuardian,
@@ -27,7 +28,7 @@ import {
   type EditForm,
   type Gender,
   type ProfileType,
-} from '../profile/editForm';
+} from '@/features/guardian/editForm';
 
 type FieldError = components['schemas']['FieldError'];
 type Errors = Partial<
@@ -226,7 +227,7 @@ export default function ProfileEditScreen() {
             placeholder="닉네임을 입력해 주세요"
             error={errors.nickname}
           />
-          <Section
+          <SectionHeader
             number="01"
             title="보호자 유형"
             description="현재 보호자 유형을 선택해 주세요."
@@ -268,7 +269,7 @@ export default function ProfileEditScreen() {
               )}
             </View>
           ) : null}
-          <Section
+          <SectionHeader
             number="02"
             title="메이트 찾기 상태"
             description="언제든 다시 바꿀 수 있어요."
@@ -286,12 +287,12 @@ export default function ProfileEditScreen() {
           />
           {searching && (
             <>
-              <Section
+              <SectionHeader
                 number="03"
                 title="활동 지역과 시간"
                 description="자주 걷는 동네와 편한 시간으로 산책 친구를 찾아요."
               />
-              <SignupActivityFields
+              <ActivityFields
                 value={form.activity}
                 onChange={(activity) => update({ activity })}
                 errors={{ regions: errors.regions, slots: errors.slots }}

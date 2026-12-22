@@ -8,14 +8,12 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { DesignIcon } from './DesignIcon';
+import { DesignIcon } from '@/components/DesignIcon';
 
-import { fetchRegions, type Region } from '../api/regions';
+import { fetchRegions, type Region } from '@/api/regions';
+import type { SelectedRegion } from '@/domain/guardian/types';
 
-// path는 시·도부터 읍·면·동까지의 이름이다.
-export type SelectedRegion = { id: string; path: string[] };
-
-type SignupRegionPickerProps = {
+type RegionPickerProps = {
   value: SelectedRegion[];
   onChange: (value: SelectedRegion[]) => void;
   error?: string;
@@ -23,11 +21,7 @@ type SignupRegionPickerProps = {
 
 const levels = ['시·도', '시·군·구', '읍·면·동'];
 
-export function SignupRegionPicker({
-  value,
-  onChange,
-  error,
-}: SignupRegionPickerProps) {
+export function RegionPicker({ value, onChange, error }: RegionPickerProps) {
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const [trail, setTrail] = useState<Region[]>([]);

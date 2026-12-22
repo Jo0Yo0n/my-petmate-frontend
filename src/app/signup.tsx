@@ -11,24 +11,23 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { DesignIcon } from '../components/DesignIcon';
-import { Choices, Section } from '../components/SignupChoices';
-import {
-  SignupActivityFields,
-  type Activity,
-} from '../components/SignupActivityFields';
-import { AuthSwitch } from '../components/AuthSwitch';
-import { PrimaryButton } from '../components/PrimaryButton';
-import { TextField } from '../components/TextField';
-import { Spinner } from '../components/Spinner';
-import type { components } from '../api/openapi';
-import { useSession } from '../auth/SessionProvider';
+import { DesignIcon } from '@/components/DesignIcon';
+import { Choices } from '@/components/Choices';
+import { SectionHeader } from '@/components/SectionHeader';
+import { ActivityFields } from '@/features/guardian/components/ActivityFields';
+import type { Activity } from '@/domain/guardian/types';
+import { AuthSwitch } from '@/features/auth/components/AuthSwitch';
+import { PrimaryButton } from '@/components/PrimaryButton';
+import { TextField } from '@/components/TextField';
+import { Spinner } from '@/components/Spinner';
+import type { components } from '@/api/openapi';
+import { useSession } from '@/session/SessionProvider';
 import {
   normalizeEmail,
   validateEmail,
-  validateNickname,
   validateSignupPassword,
-} from '../auth/validation';
+} from '@/features/auth/credentials';
+import { validateNickname } from '@/domain/guardian/validation';
 
 type ProfileType = 'individual' | 'couple' | 'family';
 type Gender = 'female' | 'male';
@@ -219,7 +218,7 @@ export default function SignupScreen() {
           <Text accessibilityRole="header" style={styles.title}>
             회원가입
           </Text>
-          <Section
+          <SectionHeader
             number="01"
             title="계정 정보"
             description="로그인에 사용할 정보를 입력해 주세요."
@@ -283,7 +282,7 @@ export default function SignupScreen() {
             returnKeyType="done"
             onSubmitEditing={submit}
           />
-          <Section
+          <SectionHeader
             number="02"
             title="보호자 유형"
             description="현재 보호자 유형을 선택해 주세요."
@@ -321,7 +320,7 @@ export default function SignupScreen() {
               </View>
             </View>
           ) : null}
-          <Section
+          <SectionHeader
             number="03"
             title="메이트 찾기 상태"
             description="가입 후 내 정보에서 변경할 수 있어요."
@@ -346,12 +345,12 @@ export default function SignupScreen() {
           </View>
           {!paused && (
             <>
-              <Section
+              <SectionHeader
                 number="04"
                 title="활동 지역과 시간"
                 description="자주 걷는 동네와 편한 시간으로 산책 친구를 찾아요."
               />
-              <SignupActivityFields
+              <ActivityFields
                 value={activity}
                 onChange={setActivity}
                 errors={{ regions: errors.regions, slots: errors.slots }}

@@ -3,9 +3,9 @@ import { Redirect, router } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { act } from 'react-test-renderer';
 import { Alert, Modal, TextInput } from 'react-native';
-import SignupScreen from '../../src/app/signup';
-import LoginScreen from '../../src/app/login';
-import { Spinner } from '../../src/components/Spinner';
+import SignupScreen from '@/app/signup';
+import LoginScreen from '@/app/login';
+import { Spinner } from '@/components/Spinner';
 import {
   flush,
   input,

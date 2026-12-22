@@ -2,11 +2,11 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import type { components } from '../../src/api/openapi';
-import ProfileScreen from '../../src/app/profile';
-import { createAuthSession } from '../../src/auth/authSession';
-import { SessionProvider, useSession } from '../../src/auth/SessionProvider';
-import { SpinnerProvider } from '../../src/components/Spinner';
+import type { components } from '@/api/openapi';
+import ProfileScreen from '@/app/profile';
+import { createAuthSession } from '@/session/authSession';
+import { SessionProvider, useSession } from '@/session/SessionProvider';
+import { SpinnerProvider } from '@/components/Spinner';
 
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'when-unlocked-this-device-only',

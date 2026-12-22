@@ -3,10 +3,10 @@ import * as SecureStore from 'expo-secure-store';
 import { StrictMode, type ReactElement } from 'react';
 import { Alert, Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import LoginScreen from '../../src/app/login';
-import { RestoreGate } from '../../src/auth/RestoreGate';
-import { SessionProvider, useSession } from '../../src/auth/SessionProvider';
-import { SpinnerProvider } from '../../src/components/Spinner';
+import LoginScreen from '@/app/login';
+import { RestoreGate } from '@/features/auth/components/RestoreGate';
+import { SessionProvider, useSession } from '@/session/SessionProvider';
+import { SpinnerProvider } from '@/components/Spinner';
 
 jest.mock('expo-router', () => ({
   Redirect: jest.fn(() => null),

@@ -5,7 +5,7 @@ export function BrandWordmark() {
     <View style={styles.wordmark}>
       <View style={styles.brandMark} accessibilityElementsHidden>
         <Image
-          source={require('../../assets/images/paw-print.png')}
+          source={require('../../../../assets/images/paw-print.png')}
           style={styles.paw}
         />
       </View>

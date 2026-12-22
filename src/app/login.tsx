@@ -1,11 +1,11 @@
-import { TextField } from '../components/TextField';
-import { PrimaryButton } from '../components/PrimaryButton';
-import { BrandWordmark } from '../components/BrandWordmark';
-import { AuthSwitch } from '../components/AuthSwitch';
-import { AuthHeading } from '../components/AuthHeading';
-import { Spinner } from '../components/Spinner';
-import { FAREWELL_NOTICE, useSession } from '../auth/SessionProvider';
-import { normalizeEmail, validateEmail } from '../auth/validation';
+import { TextField } from '@/components/TextField';
+import { PrimaryButton } from '@/components/PrimaryButton';
+import { BrandWordmark } from '@/features/auth/components/BrandWordmark';
+import { AuthSwitch } from '@/features/auth/components/AuthSwitch';
+import { AuthHeading } from '@/features/auth/components/AuthHeading';
+import { Spinner } from '@/components/Spinner';
+import { FAREWELL_NOTICE, useSession } from '@/session/SessionProvider';
+import { normalizeEmail, validateEmail } from '@/features/auth/credentials';
 import { useEffect, useRef, useState } from 'react';
 import { Redirect, router } from 'expo-router';
 import {

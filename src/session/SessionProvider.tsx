@@ -8,8 +8,8 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { apiRequest } from '../api/client';
-import type { components } from '../api/openapi';
+import { apiRequest } from '@/api/client';
+import type { components } from '@/api/openapi';
 import {
   createAuthSession,
   isTokens,

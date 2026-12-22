@@ -1,5 +1,5 @@
 import { expect, jest, test } from '@jest/globals';
-import { parseProblemDetail } from '../../src/api/parseProblemDetail';
+import { parseProblemDetail } from '@/api/parseProblemDetail';
 
 const requestId = 'req-01ARZ3NDEKTSV4RRFFQ69G5FAV';
 const problem = {
