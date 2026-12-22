@@ -22,7 +22,7 @@
 
 ## 큰 글씨에서 글자가 잘림
 
-- [ ] F1 뒤 재디자인에서 처리한다. 지금은 따로 고치지 않는다. 기준은 로컬 재디자인 지침(`redesign-plan.md`, git 제외)의 "글자 크기"다. 접근성 글자 크기(XL 이상)에서 로그인 화면의 제목·부제·라벨·버튼 글자와 "회원가입" 링크가 위아래로 잘린다. 가입 화면은 단계 번호("01")가 비어 보인다. 고정 높이·줄 높이가 글자 크기를 따라가지 않는 것으로 보인다. 로그인 화면과 [SignupChoices.tsx](../src/components/SignupChoices.tsx)부터 고정 `height`·`lineHeight`를 `minHeight`와 글자 크기 비례로 바꾸고, XL에서 모든 화면을 다시 확인한다.
+- [ ] F1 뒤 재디자인에서 처리한다. 지금은 따로 고치지 않는다. 기준은 로컬 재디자인 지침(`redesign-plan.md`, git 제외)의 "글자 크기"다. 접근성 글자 크기(XL 이상)에서 로그인 화면의 제목·부제·라벨·버튼 글자와 "회원가입" 링크가 위아래로 잘린다. 가입 화면은 단계 번호("01")가 비어 보인다. 고정 높이·줄 높이가 글자 크기를 따라가지 않는 것으로 보인다. 로그인 화면과 [Choices.tsx](../src/components/Choices.tsx)·[SectionHeader.tsx](../src/components/SectionHeader.tsx)부터 고정 `height`·`lineHeight`를 `minHeight`와 글자 크기 비례로 바꾸고, XL에서 모든 화면을 다시 확인한다.
 
 ## 백로그 · 보낸 관심 계약 연동
 
