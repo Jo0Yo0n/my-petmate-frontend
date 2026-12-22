@@ -4,7 +4,7 @@ import { act } from 'react-test-renderer';
 import * as SecureStore from 'expo-secure-store';
 import { Alert } from 'react-native';
 import ProfileScreen from '@/app/profile';
-import { SessionProvider } from '@/session/SessionProvider';
+import { TestSessionProvider } from '../TestProviders';
 import { Spinner, SpinnerProvider } from '@/components/Spinner';
 import {
   loginForm,
@@ -59,11 +59,11 @@ test.each([true, false])(
     );
     act(() => {
       screen.update(
-        <SessionProvider>
+        <TestSessionProvider>
           <SpinnerProvider>
             <ProfileScreen />
           </SpinnerProvider>
-        </SessionProvider>,
+        </TestSessionProvider>,
       );
     });
     fetchMock.mockResolvedValueOnce(
@@ -106,11 +106,11 @@ test('로그아웃 서버 응답을 기다리지 않고 기기 토큰을 지우�
   );
   await act(async () => {
     screen.update(
-      <SessionProvider>
+      <TestSessionProvider>
         <SpinnerProvider>
           <ProfileScreen />
         </SpinnerProvider>
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
   fetchMock.mockReturnValueOnce(new Promise<Response>(() => {}));
@@ -140,11 +140,11 @@ test('기기 토큰 삭제에 실패하면 내 정보에 머물고, 다시 시�
   );
   await act(async () => {
     screen.update(
-      <SessionProvider>
+      <TestSessionProvider>
         <SpinnerProvider>
           <ProfileScreen />
         </SpinnerProvider>
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
   fetchMock
@@ -198,11 +198,11 @@ test('로그아웃 진행 중 다시 누르면 요청을 한 번만 보낸다', 
   );
   await act(async () => {
     screen.update(
-      <SessionProvider>
+      <TestSessionProvider>
         <SpinnerProvider>
           <ProfileScreen />
         </SpinnerProvider>
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));

@@ -3,16 +3,16 @@ import { afterEach, jest } from '@jest/globals';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { TextInput } from 'react-native';
 import LoginScreen from '@/app/login';
-import { SessionProvider } from '@/session/SessionProvider';
+import { TestSessionProvider } from '../TestProviders';
 import { SpinnerProvider } from '@/components/Spinner';
 
 export let screen: ReactTestRenderer;
 export function mount(component: React.ReactElement) {
   act(() => {
     screen = create(
-      <SessionProvider>
+      <TestSessionProvider>
         <SpinnerProvider>{component}</SpinnerProvider>
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
 }

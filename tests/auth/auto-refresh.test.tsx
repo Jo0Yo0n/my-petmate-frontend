@@ -2,10 +2,15 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { QueryClient } from '@tanstack/react-query';
+import { guardianKeys } from '@/api/guardians';
 import type { components } from '@/api/openapi';
+import { RequestError } from '@/api/requestError';
+import { createQueryClient } from '@/lib/queryClient';
 import ProfileScreen from '@/app/profile';
-import { createAuthSession } from '@/session/authSession';
-import { SessionProvider, useSession } from '@/session/SessionProvider';
+import { createAuthSession, dataOrThrow } from '@/session/authSession';
+import { useSession } from '@/session/SessionProvider';
+import { createTestQueryClient, TestSessionProvider } from '../TestProviders';
 import { SpinnerProvider } from '@/components/Spinner';
 
 jest.mock('expo-secure-store', () => ({
@@ -255,12 +260,12 @@ function Probe() {
   return null;
 }
 let screen: ReactTestRenderer;
-async function startApp() {
+async function startApp(client?: QueryClient) {
   await act(async () => {
     screen = create(
-      <SessionProvider>
+      <TestSessionProvider client={client}>
         <Probe />
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
 }
@@ -306,12 +311,18 @@ test('로그아웃이 AUTH_TOKEN_EXPIRED를 받아도 갱신하지 않는다', a
   expect(session.guardian).toBeNull();
 });
 
-async function signInApp() {
-  await startApp();
+async function signInApp(client?: QueryClient) {
+  await startApp(client);
+  await logIn(1, guardian);
+}
+async function logIn(n: number, account: typeof guardian) {
   const login = session.login(credentials, new AbortController().signal);
   await settle();
   await act(() =>
-    answer(callsTo('/api/auth/login')[0], ok({ ...tokens(1), guardian })),
+    answer(
+      pending('/api/auth/login')[0],
+      ok({ ...tokens(n), guardian: account }),
+    ),
   );
   await act(async () => {
     await login;
@@ -335,6 +346,8 @@ test('내 정보 조회가 만료되면 갱신한 토큰으로 다시 조회해 
 
   await act(async () => {
     expect(await loaded).toBe(true);
+    // Query 캐시는 변경을 다음 틱에 구독자에게 알린다.
+    await settle();
   });
   expect(session.guardian?.nickname).toBe('갱신 후 닉네임');
   expect(callsTo('/api/auth/refresh')).toHaveLength(1);
@@ -489,12 +502,12 @@ test('두 요청이 함께 AUTH_TOKEN_INVALID를 받아도 기기 토큰 삭제�
 async function signInProfile() {
   await act(async () => {
     screen = create(
-      <SessionProvider>
+      <TestSessionProvider>
         <SpinnerProvider>
           <Probe />
           <ProfileScreen />
         </SpinnerProvider>
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
   const login = session.login(credentials, new AbortController().signal);
@@ -867,4 +880,121 @@ test('기기 토큰 삭제에 실패해 로그아웃이 안 되면 이후 보호
   await answer(pending('/api/guardians/me')[0], ok(guardian));
 
   expect((await result).kind).toBe('success');
+});
+
+// 보호자 정보는 Query 캐시에 있다. 세션이 바뀔 때 캐시가 섞이지 않는지 본다.
+const cachedGuardians = (client: QueryClient) =>
+  client
+    .getQueryCache()
+    .findAll({ queryKey: guardianKeys.all })
+    .filter((query) => query.state.data !== undefined);
+
+test('로그아웃하면 Query 캐시의 보호자 정보가 지워진다', async () => {
+  const client = createTestQueryClient();
+  await signInApp(client);
+  expect(cachedGuardians(client)).toHaveLength(1);
+
+  await act(async () => {
+    expect(await session.logout()).toBe(true);
+  });
+
+  expect(cachedGuardians(client)).toHaveLength(0);
+});
+
+test('서버 거부로 세션이 끝나면 Query 캐시의 보호자 정보가 지워진다', async () => {
+  const client = createTestQueryClient();
+  await signInApp(client);
+  act(() => {
+    void session.loadGuardian(new AbortController().signal);
+  });
+  await settle();
+
+  await act(() =>
+    answer(pending('/api/guardians/me')[0], problem(401, 'AUTH_TOKEN_INVALID')),
+  );
+
+  expect(session.guardian).toBeNull();
+  expect(cachedGuardians(client)).toHaveLength(0);
+});
+
+const otherAccount = {
+  ...guardian,
+  id: '0b6f3c1e-5d2a-4f7e-9c8b-1a2b3c4d5e6f',
+  email: 'other@example.com',
+  nickname: '새 계정',
+};
+
+test('로그아웃 전에 보낸 내 정보 조회 응답이 늦게 와도 다음 계정의 정보를 덮어쓰지 않는다', async () => {
+  await signInApp();
+  act(() => {
+    void session.loadGuardian(new AbortController().signal);
+  });
+  await settle();
+  const lateMe = pending('/api/guardians/me')[0];
+  await act(async () => {
+    expect(await session.logout()).toBe(true);
+  });
+  await logIn(2, otherAccount);
+
+  await act(async () => {
+    await answer(lateMe, ok({ ...guardian, nickname: '이전 응답' }));
+    await settle();
+  });
+
+  expect(session.guardian?.nickname).toBe('새 계정');
+});
+
+test('로그아웃 전에 보낸 저장 응답이 늦게 와도 다음 계정의 정보를 덮어쓰지 않는다', async () => {
+  await signInApp();
+  act(() => {
+    void session.updateProfile(
+      {
+        nickname: '이전 저장',
+        profileType: 'individual',
+        gender: 'female',
+        discoveryStatus: 'searching',
+        activityRegionIds: [],
+        availableTimeSlots: [],
+      },
+      new AbortController().signal,
+    );
+  });
+  await settle();
+  const lateSave = pending('/api/guardians/me')[0];
+  await act(async () => {
+    expect(await session.logout()).toBe(true);
+  });
+  await logIn(2, otherAccount);
+
+  await act(async () => {
+    await answer(lateSave, ok({ ...guardian, nickname: '이전 저장' }));
+    await settle();
+  });
+
+  expect(session.guardian?.nickname).toBe('새 계정');
+});
+
+test('갱신이 통신 실패로 끝난 조회는 Query가 자동으로 다시 시도하지 않는다', async () => {
+  const auth = signedIn();
+  // 앱과 같은 재시도 규칙을 쓴다. 기다림만 없앤다.
+  const client = createQueryClient({ retryDelay: 0 });
+  const failed = client
+    .fetchQuery({
+      queryKey: ['fixture'],
+      queryFn: async () => dataOrThrow(await getMe(auth)),
+    })
+    .catch((e: unknown) => e);
+  await settle();
+  await answer(pending('/api/guardians/me')[0], expired());
+
+  await answer(callsTo('/api/auth/refresh')[0], 'network-error');
+
+  const error = await failed;
+  expect(error).toBeInstanceOf(RequestError);
+  expect((error as RequestError).refreshFailed).toBe(true);
+  await settle();
+  expect(callsTo('/api/guardians/me')).toHaveLength(1);
+  expect(callsTo('/api/auth/refresh')).toHaveLength(1);
+  // 캐시 정리 타이머가 Jest 종료를 막지 않게 한다.
+  client.clear();
 });

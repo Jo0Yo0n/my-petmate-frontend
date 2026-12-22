@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { StrictMode, useEffect } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { SessionProvider, useSession } from '@/session/SessionProvider';
+import { useSession } from '@/session/SessionProvider';
+import { TestSessionProvider } from '../TestProviders';
 
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'when-unlocked-this-device-only',
@@ -81,9 +82,9 @@ function Probe() {
 let screen: ReactTestRenderer;
 async function startApp({ strict = false } = {}) {
   const tree = (
-    <SessionProvider>
+    <TestSessionProvider>
       <Probe />
-    </SessionProvider>
+    </TestSessionProvider>
   );
   await act(async () => {
     screen = create(strict ? <StrictMode>{tree}</StrictMode> : tree);

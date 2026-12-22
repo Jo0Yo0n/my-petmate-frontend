@@ -5,7 +5,8 @@ import * as SecureStore from 'expo-secure-store';
 import { Alert } from 'react-native';
 import ProfileScreen from '@/app/profile';
 import LoginScreen from '@/app/login';
-import { SessionProvider, useSession } from '@/session/SessionProvider';
+import { useSession } from '@/session/SessionProvider';
+import { TestSessionProvider } from '../TestProviders';
 import { Spinner, SpinnerProvider } from '@/components/Spinner';
 import {
   flush,
@@ -83,11 +84,11 @@ async function openProfile() {
   );
   await act(async () => {
     screen.update(
-      <SessionProvider>
+      <TestSessionProvider>
         <SpinnerProvider>
           <ProfileScreen />
         </SpinnerProvider>
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
   return { fetchMock, alert };

@@ -5,7 +5,7 @@ import { Alert, TextInput } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import LoginScreen from '@/app/login';
 import ProfileScreen from '@/app/profile';
-import { SessionProvider } from '@/session/SessionProvider';
+import { TestSessionProvider } from '../TestProviders';
 import { Spinner, SpinnerProvider } from '@/components/Spinner';
 import {
   loginForm,
@@ -76,11 +76,11 @@ test('중복 제출 없이 로그인하고 내 정보 조회 실패 후 재시�
   );
   act(() => {
     screen.update(
-      <SessionProvider>
+      <TestSessionProvider>
         <SpinnerProvider>
           <ProfileScreen />
         </SpinnerProvider>
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
   expect(screen.root.findByType(Spinner).props.label).toBe(
@@ -147,11 +147,11 @@ test('내 정보 조회가 세션 거부를 받으면 화면을 떠난 뒤 로�
   );
   await act(async () => {
     screen.update(
-      <SessionProvider>
+      <TestSessionProvider>
         <SpinnerProvider>
           <ProfileScreen />
         </SpinnerProvider>
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
   expect(screen.root.findByType(Redirect).props.href).toBe('/login');
@@ -159,11 +159,11 @@ test('내 정보 조회가 세션 거부를 받으면 화면을 떠난 뒤 로�
 
   await act(async () => {
     screen.update(
-      <SessionProvider>
+      <TestSessionProvider>
         <SpinnerProvider>
           <LoginScreen />
         </SpinnerProvider>
-      </SessionProvider>,
+      </TestSessionProvider>,
     );
   });
   expect(alert).toHaveBeenCalledTimes(1);

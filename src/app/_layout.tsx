@@ -1,19 +1,23 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useState } from 'react';
 import { RestoreGate } from '@/features/auth/components/RestoreGate';
-import { SessionProvider, useSession } from '@/session/SessionProvider';
+import { useAppStateFocus } from '@/hooks/useAppStateFocus';
+import { createQueryClient } from '@/lib/queryClient';
+import { SessionProvider, useSessionStore } from '@/session/SessionProvider';
 import { SpinnerProvider } from '@/components/Spinner';
 
 function AppStack() {
-  const { guardian } = useSession();
+  const isAuthenticated = useSessionStore((s) => s.tokens !== null);
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
-      <Stack.Protected guard={!guardian}>
+      <Stack.Protected guard={!isAuthenticated}>
         <Stack.Screen name="login" />
         <Stack.Screen name="signup" />
       </Stack.Protected>
-      <Stack.Protected guard={!!guardian}>
+      <Stack.Protected guard={isAuthenticated}>
         <Stack.Screen name="profile" />
         <Stack.Screen name="profile-edit" />
       </Stack.Protected>
@@ -22,14 +26,19 @@ function AppStack() {
 }
 
 export default function RootLayout() {
+  // 마운트마다 새로 만든다. 모듈 전역이면 테스트 사이에 캐시가 섞인다.
+  const [queryClient] = useState(() => createQueryClient());
+  useAppStateFocus();
   return (
-    <SessionProvider>
-      <SpinnerProvider>
-        <StatusBar style="dark" />
-        <RestoreGate>
-          <AppStack />
-        </RestoreGate>
-      </SpinnerProvider>
-    </SessionProvider>
+    <QueryClientProvider client={queryClient}>
+      <SessionProvider>
+        <SpinnerProvider>
+          <StatusBar style="dark" />
+          <RestoreGate>
+            <AppStack />
+          </RestoreGate>
+        </SpinnerProvider>
+      </SessionProvider>
+    </QueryClientProvider>
   );
 }
