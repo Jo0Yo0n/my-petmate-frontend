@@ -36,11 +36,6 @@ export function formFromGuardian(guardian: Guardian): EditForm {
   };
 }
 
-/** 이 계정의 성별이 이미 저장되어 있으면 그 값을 돌려준다. */
-export function savedGender(guardian: Guardian): Gender | null {
-  return guardian.gender;
-}
-
 /**
  * 수정 요청을 만든다. PATCH라도 유형별 필수값을 모두 담는다.
  * 쉬는 중이면 지역·시간을 보내지 않는다. 서버가 기존 값을 유지한다.
@@ -59,7 +54,8 @@ export function buildUpdateRequest(
     }),
   };
   if (form.profileType === 'individual') {
-    const gender = savedGender(guardian) ?? form.chosenGender;
+    // 이미 저장된 성별이 있으면 그 값을 그대로 보낸다. 서버는 바꾸지 못하게 한다.
+    const gender = guardian.gender ?? form.chosenGender;
     if (!gender) return undefined;
     return { ...common, profileType: 'individual', gender };
   }

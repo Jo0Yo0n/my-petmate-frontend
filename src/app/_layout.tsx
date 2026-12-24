@@ -5,11 +5,15 @@ import { useState } from 'react';
 import { RestoreGate } from '@/features/auth/components/RestoreGate';
 import { useAppStateFocus } from '@/hooks/useAppStateFocus';
 import { createQueryClient } from '@/lib/queryClient';
-import { SessionProvider, useSessionStore } from '@/session/SessionProvider';
+import {
+  SessionProvider,
+  selectIsAuthenticated,
+  useSession,
+} from '@/session/SessionProvider';
 import { SpinnerProvider } from '@/components/Spinner';
 
 function AppStack() {
-  const isAuthenticated = useSessionStore((s) => s.tokens !== null);
+  const isAuthenticated = useSession(selectIsAuthenticated);
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />

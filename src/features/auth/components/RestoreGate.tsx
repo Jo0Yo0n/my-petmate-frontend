@@ -3,7 +3,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Spinner } from '@/components/Spinner';
-import { useSession, type RestoreFailure } from '@/session/SessionProvider';
+import {
+  selectRestoreFailure,
+  useRestoreActions,
+  useSession,
+  type RestoreFailure,
+} from '@/session/SessionProvider';
 
 const failureMessages: Record<RestoreFailure, string> = {
   storage:
@@ -14,8 +19,9 @@ const failureMessages: Record<RestoreFailure, string> = {
 
 // 시작 복원이 끝나기 전에는 children(라우터·로그인·보호 화면)을 마운트하지 않는다.
 export function RestoreGate({ children }: { children: ReactNode }) {
-  const { restoreStatus, restoreFailure, retryRestore, skipRestore } =
-    useSession();
+  const restoreStatus = useSession((s) => s.restore.status);
+  const restoreFailure = useSession(selectRestoreFailure);
+  const { retryRestore, skipRestore } = useRestoreActions();
 
   if (restoreStatus === 'restoring') {
     return (

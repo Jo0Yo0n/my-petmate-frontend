@@ -4,7 +4,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { TextInput } from 'react-native';
 import LoginScreen from '@/app/login';
-import { TestSessionProvider } from '../TestProviders';
+import { clearTestQueryClients, TestSessionProvider } from '../TestProviders';
 import { SpinnerProvider } from '@/components/Spinner';
 
 export let screen: ReactTestRenderer;
@@ -41,6 +41,7 @@ export function text() {
 }
 afterEach(() => {
   act(() => screen?.unmount());
+  clearTestQueryClients();
   jest.clearAllMocks();
   jest.useRealTimers();
 });

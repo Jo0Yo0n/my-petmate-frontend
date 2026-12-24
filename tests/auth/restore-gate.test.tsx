@@ -5,7 +5,7 @@ import { Alert, Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import LoginScreen from '@/app/login';
 import { RestoreGate } from '@/features/auth/components/RestoreGate';
-import { useSession } from '@/session/SessionProvider';
+import { useGuardianQuery } from '@/features/guardian/useGuardianQuery';
 import { TestSessionProvider } from '../TestProviders';
 import { SpinnerProvider } from '@/components/Spinner';
 
@@ -81,7 +81,7 @@ const requests = (spy: ReturnType<typeof mockFetch>) =>
 
 // 게이트 뒤에 오는 화면 대신 쓰는 자식. 라우터 없이 무엇이 보이는지만 확인한다.
 function ChildProbe() {
-  const { guardian: current } = useSession();
+  const { data: current } = useGuardianQuery();
   return <Text>{current ? `자식 화면 ${current.nickname}` : '자식 화면'}</Text>;
 }
 

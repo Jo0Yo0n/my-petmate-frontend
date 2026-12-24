@@ -4,9 +4,11 @@ import { act } from 'react-test-renderer';
 import { Alert, TextInput } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import ProfileEditScreen from '@/app/profile-edit';
-import { TestSessionProvider } from '../TestProviders';
+import { guardianKeys, type Guardian } from '@/api/guardians';
+import { createTestQueryClient, TestSessionProvider } from '../TestProviders';
 import { SpinnerProvider } from '@/components/Spinner';
 import {
+  flush,
   input,
   loginForm,
   loginResponse,
@@ -14,6 +16,7 @@ import {
   press,
   screen,
   text,
+  waitFor,
 } from './helpers';
 
 jest.mock('expo-router', () => ({
@@ -75,10 +78,11 @@ async function openEdit(guardian: object = {}) {
   fetchMock.mockResolvedValueOnce(
     json({ ...loginResponse, guardian: edited(guardian) }),
   );
-  loginForm();
+  const client = createTestQueryClient();
+  loginForm(client);
   await act(async () => press('로그인'));
   show();
-  return { fetchMock, alert };
+  return { fetchMock, alert, client };
 }
 
 function show(key = 'edit') {
@@ -298,6 +302,7 @@ test('통신 실패는 알리고 입력을 남겨 같은 요청을 다시 보낼
   const { fetchMock, alert } = await openEdit();
   input('닉네임', '새보리');
   fetchMock.mockRejectedValueOnce(new TypeError('Network request failed'));
+  fetchMock.mockResolvedValueOnce(json(edited({})));
   await act(async () => press('저장'));
   expect(alert).toHaveBeenCalledWith('저장하지 못했어요', expect.any(String));
   expect(nicknameValue()).toBe('새보리');
@@ -305,8 +310,8 @@ test('통신 실패는 알리고 입력을 남겨 같은 요청을 다시 보낼
 
   fetchMock.mockResolvedValueOnce(json(edited({ nickname: '새보리' })));
   await act(async () => press('저장'));
-  expect(fetchMock).toHaveBeenCalledTimes(3);
-  expect(patchBody(fetchMock, 2)).toEqual(patchBody(fetchMock, 1));
+  expect(fetchMock).toHaveBeenCalledTimes(4);
+  expect(patchBody(fetchMock, 3)).toEqual(patchBody(fetchMock, 1));
   expect(router.back).toHaveBeenCalledTimes(1);
 });
 
@@ -329,41 +334,62 @@ function leaveScreen() {
   });
 }
 
-test('저장 실패 뒤 화면을 떠나면 내 정보를 한 번 다시 조회한다', async () => {
+test('저장에 실패하면 바로 내 정보를 다시 조회하고 입력 중인 값은 덮지 않는다', async () => {
   const { fetchMock } = await openEdit();
+  input('닉네임', '새보리');
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
-  await act(async () => press('저장'));
-  expect(fetchMock).toHaveBeenCalledTimes(2);
-
   fetchMock.mockResolvedValueOnce(json(edited({ nickname: '서버 값' })));
+  await act(async () => press('저장'));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+  expect(fetchMock.mock.calls[2][0]).toBe(ME);
+  await flush();
+  expect(nicknameValue()).toBe('새보리');
+
+  // 나갈 때 다시 조회하지 않는다.
   press('취소');
   leaveScreen();
+  await flush();
   expect(fetchMock).toHaveBeenCalledTimes(3);
-  expect(fetchMock.mock.calls[2][0]).toBe(ME);
   expect(router.back).toHaveBeenCalledTimes(1);
 });
 
-test('저장 실패 뒤 스와이프로 나가도 내 정보를 다시 조회한다', async () => {
-  const { fetchMock } = await openEdit();
-  fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
+test('저장이 갱신 실패로 끝나면 같은 refresh를 다시 보내지 않는다', async () => {
+  const { fetchMock, alert } = await openEdit();
+  fetchMock.mockResolvedValueOnce(problem(401, 'AUTH_TOKEN_EXPIRED'));
+  fetchMock.mockRejectedValueOnce(new TypeError('Network request failed'));
   await act(async () => press('저장'));
+  await flush();
 
-  fetchMock.mockResolvedValueOnce(json(edited({})));
-  leaveScreen();
-  expect(fetchMock).toHaveBeenCalledTimes(3);
-  expect(fetchMock.mock.calls[2][0]).toBe(ME);
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    'http://localhost:8080/api/auth/login',
+    ME,
+    'http://localhost:8080/api/auth/refresh',
+  ]);
+  expect(alert).toHaveBeenCalledWith('저장하지 못했어요', expect.any(String));
 });
 
-test('저장 중에 화면을 떠나면 내 정보를 다시 조회한다', async () => {
-  const { fetchMock } = await openEdit();
-  fetchMock.mockReturnValueOnce(new Promise(() => {}));
-  act(() => {
-    press('저장');
-  });
-  fetchMock.mockResolvedValueOnce(json(edited({})));
+test('저장 중에 화면을 떠나도 요청은 끝까지 가고 응답이 내 정보에 반영된다', async () => {
+  const { fetchMock, alert, client } = await openEdit();
+  let resolveSave!: (response: Response) => void;
+  fetchMock.mockReturnValueOnce(
+    new Promise((done) => {
+      resolveSave = done;
+    }),
+  );
+  await act(async () => press('저장'));
   leaveScreen();
-  expect(fetchMock).toHaveBeenCalledTimes(3);
-  expect(fetchMock.mock.calls[2][0]).toBe(ME);
+  await act(async () =>
+    resolveSave(json(edited({ nickname: '떠난 뒤 저장' }))),
+  );
+  await flush();
+
+  const cached = client.getQueriesData<Guardian>({
+    queryKey: guardianKeys.all,
+  });
+  expect(cached.map(([, data]) => data?.nickname)).toEqual(['떠난 뒤 저장']);
+  // 화면이 없으므로 이동·알림은 하지 않는다.
+  expect(router.back).not.toHaveBeenCalled();
+  expect(alert).not.toHaveBeenCalled();
 });
 
 test('저장에 성공하고 나가면 다시 조회하지 않는다', async () => {
@@ -393,14 +419,14 @@ test('왼쪽 위 뒤로가기도 요청 없이 나가고 원래 값이 남는다
 test('저장 중에 다시 눌러도 요청은 한 번이다', async () => {
   const { fetchMock } = await openEdit();
   fetchMock.mockReturnValueOnce(new Promise(() => {}));
-  act(() => {
-    press('저장');
-  });
+  // 저장 요청은 다음 마이크로태스크에 나간다.
+  await act(async () => press('저장'));
   press('저장');
+  await flush();
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
-test('성별 충돌 뒤 내 정보를 불러오지 못하면 불러왔다고 알리지 않고 나갈 때 다시 조회한다', async () => {
+test('성별 충돌 뒤 내 정보를 불러오지 못하면 불러왔다고 알리지 않는다', async () => {
   const { fetchMock, alert } = await openEdit({
     profileType: 'couple',
     gender: null,
@@ -414,11 +440,7 @@ test('성별 충돌 뒤 내 정보를 불러오지 못하면 불러왔다고 알
   expect(alert).toHaveBeenCalledTimes(1);
   expect(alert.mock.calls[0][1]).not.toContain('불러올게요');
   expect(alert.mock.calls[0][1]).toContain('불러오지 못했어요');
-
-  fetchMock.mockResolvedValueOnce(json(edited({})));
-  leaveScreen();
-  expect(fetchMock).toHaveBeenCalledTimes(4);
-  expect(fetchMock.mock.calls[3][0]).toBe(ME);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
 });
 
 test('저장이 401로 세션을 끝내면 안내를 겹치지 않고 로그인으로 보낸다', async () => {

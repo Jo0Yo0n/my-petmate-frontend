@@ -59,6 +59,7 @@ src/
 ## 상태
 
 - 서버에서 온 값은 TanStack Query 캐시에만 둔다. 같은 값을 `useState`나 Zustand에 복사하지 않는다.
+- 세션 상태는 `useSession(selector)`로 필요한 값만 구독한다. (예: `useSession(selectIsAuthenticated)`)
 - 여러 화면이 함께 보는 클라이언트 상태는 Zustand 저장소에 둔다. 전역 `create()` 훅 대신 Provider마다 저장소를 만든다. 테스트마다 새 상태로 시작하기 위해서다.
 - QueryClient는 `createQueryClient()`로 마운트할 때 만든다. 모듈 전역으로 두지 않는다.
 - 한 화면 안에서만 쓰는 입력값·열림 상태는 `useState`로 둔다.
