@@ -34,4 +34,4 @@ npm test
 
 ## 디자인
 
-시각 기준: [UI Foundation](docs/ui-foundation.md), 아이콘·이미지 원본: [design-assets](docs/design-assets)
+시각 기준: [DESIGN.md](DESIGN.md), 아이콘·이미지 원본: [design-assets](docs/design-assets)

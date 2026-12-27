@@ -24,7 +24,7 @@ F0→F1은 완료했다. 근거는 [F0·F1 구현 계획](f0-f1-implementation-p
 - OpenAPI로 타입을 생성하고 작은 fetch 클라이언트를 사용한다. REST 형식·오류·요청 ID의 기준은 백엔드 저장소의
   [문서 지도](https://github.com/Jo0Yo0n/my-petmate-server/blob/main/docs/README.md#문서-지도)가 연결한 계약 문서다. 프론트에서 별도 계약을 만들지 않는다.
 - 인증의 저장·복원·갱신·종료·내 정보·탈퇴·실패·테스트는 [인증 흐름](auth-flow.md)을 따른다.
-- 화면 동작은 [화면 정의](screen-definition.md), 시각 규칙은 [UI Foundation](ui-foundation.md), 도구·개념·환경은 [프론트 가이드](frontend-guide.md)
+- 화면 동작은 [화면 정의](screen-definition.md), 시각 규칙은 [DESIGN.md](../DESIGN.md), 도구·개념·환경은 [프론트 가이드](frontend-guide.md)
   에
   둔다.
 
