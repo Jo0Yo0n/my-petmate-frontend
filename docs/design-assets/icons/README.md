@@ -1,6 +1,6 @@
 Phosphor Icons Core 2.1.1 · regular · MIT
 Source: https://github.com/phosphor-icons/core
-Only the SVG icons used by sunshine.html are vendored; no runtime dependency.
+앱에서 쓰거나 앞으로 쓸 SVG 원본만 둔다. 앱은 `assets/icons/`의 PNG를 쓴다.
 
 `calendar-slash.svg`와 `prohibit.svg`는 기존 선 두께에 맞춰 직접 작성한 일정 취소·거절 표시용 SVG다. 위 Phosphor 배포물과 별도인 로컬 에셋이다.
 

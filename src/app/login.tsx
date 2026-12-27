@@ -67,7 +67,7 @@ export default function LoginScreen() {
           <BrandWordmark />
 
           <Image
-            source={require('../../docs/design-assets/editable-wireframes/assets/login-dog.png')}
+            source={require('../../assets/images/login-dog.png')}
             style={styles.photo}
             resizeMode="cover"
             accessible

@@ -1,6 +1,6 @@
 # My Petmate UI Foundation — Sunshine
 
-앱(React Native)의 시각 기준이다. 수치 단위는 pt이고, React Native 스타일에 숫자 그대로 쓴다. 값은 HTML/CSS 시안의 px를 같은 숫자의 pt로 옮긴 것이며, 실제 기기 검증은 아직이다. 라이트 모드만 지원한다. 화면별 동작은 [화면 정의](screen-definition.md), 시안 원본은 [Sunshine CSS](design-assets/editable-wireframes/styles/sunshine.css)를 참고한다.
+앱(React Native)의 시각 기준이다. 수치 단위는 pt이고, React Native 스타일에 숫자 그대로 쓴다. 값은 HTML/CSS 시안의 px를 같은 숫자의 pt로 옮긴 것이며, 실제 기기 검증은 아직이다. 라이트 모드만 지원한다. 화면별 동작은 [화면 정의](screen-definition.md)를 참고한다.
 
 ## 색상
 

@@ -6,9 +6,7 @@
 통신은 [OpenAPI](https://github.com/Jo0Yo0n/my-petmate-server/blob/main/docs/openapi.yaml), 오류·계정 상태
 거부는 [오류 계약](https://github.com/Jo0Yo0n/my-petmate-server/blob/main/docs/error-response.md)이 기준이다. 현재 범위·진행은 [MVP 계획](frontend-mvp-plan.md)을 따른다.
 
-전체 와이어프레임의 원본은 [HTML/CSS 화면 자료](design-assets/editable-wireframes/README.md)다. 시각
-기준은 [Sunshine 디자인 규칙](ui-foundation.md)을 따른다. Sunshine은 F1 전체 화면·탭 셸과 기존 F3 추천 목록·상세·F5 채팅 (F6 약속 카드)에 적용하며 나머지는 와이어프레임
-단계다. 밝은 모드를 사용한다.
+시각 기준은 [UI Foundation](ui-foundation.md)을 따른다. 밝은 모드를 사용한다.
 
 - 백엔드 계약에 없는 사용자 기능은 화면에 추가하지 않는다.
 - 하나의 보호자 계정은 여러 반려견을 등록할 수 있다.
@@ -347,7 +345,7 @@ F1은 아래 사용자 흐름과 추천·매칭·내 반려견 탭 셸을 제공
   `POST /api/matches/{matchId}/read`, `WS /ws`
 - 메시지 유형: `text`, `appointment_proposal`.
 - 헤더 동작: 상대 반려견 이름·사진을 누르면 현재 화면 위에 간단한 매칭 정보 시트를 연다. 별도 상세 페이지는 만들지 않는다.
-- 상태: 연결 중, 이전 내역 로딩, 전송 중, 전송 실패, 재연결, 읽음 위치 갱신 실패, 권한 없음, 종료·차단 후 입력 닫힘. HTML 시안의 `chat-long` 상태로 긴 입력을 확인한다. 약속·전송
+- 상태: 연결 중, 이전 내역 로딩, 전송 중, 전송 실패, 재연결, 읽음 위치 갱신 실패, 권한 없음, 종료·차단 후 입력 닫힘. 약속·전송
   버튼은 입력칸 상단에 정렬하고 입력칸만 아래로 늘린다. Enter는 줄바꿈이며 전송 버튼으로 제출한다.
 
 #### MATCH-CLOSE-01 매칭 종료 확인 시트
@@ -418,29 +416,3 @@ F1은 아래 사용자 흐름과 추천·매칭·내 반려견 탭 셸을 제공
 - API: `POST /api/guardians/{guardianId}/reports`
 - 진입점: `CHAT-01`의 더보기 메뉴.
 - 상태: 제출 중, 제출 실패, 제출 완료.
-
-## 와이어프레임 제작 단위
-
-화면 원본·상태별 보기·미리보기는 [HTML/CSS 화면 자료](design-assets/editable-wireframes/README.md)를 기준으로 관리한다.
-
-1. `AUTH-01` 로그인
-2. `AUTH-02` 회원가입
-3. `DOG-01` 반려견 없음
-4. `DOG-01` 여러 반려견과 기준 선택
-5. `DOG-02~05` 반려견 등록 4단계
-6. `DOG-06` 반려견 상세
-7. `GUARDIAN-01` 보호자 정보와 찾기 상태
-8. `REC-01` 추천 목록
-9. `REC-02` 추천 목록 위의 선호 조건 모달
-10. `REC-03` 추천 상세
-11. `REC-04` 매칭 성사 결과 시트
-12. `MATCH-01` 최근 메시지·읽지 않은 수가 있는 매칭 목록
-13. `CHAT-01` 매칭 목록·성사 시트에서 바로 진입하는 채팅
-14. `MATCH-CLOSE-01` 매칭 종료 시트
-15. `APPT-01` 약속 제안 시트
-16. `APPT-02~03` 약속 카드와 취소 상태
-17. `APPT-04` 약속 후 상대 보호자 평가 시트
-18. `SAFE-01~02` 차단·신고 시트
-19. `LIKES-01~02` 받은 관심 목록·상세
-20. `REC-PAUSED` 쉬는 중 안내
-21. `AUTH-03~04`, `GUARDIAN-02` 복원·로그아웃·탈퇴 상태
