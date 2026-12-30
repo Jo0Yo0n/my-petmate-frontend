@@ -122,7 +122,10 @@ test('서버 값이 처음 값으로 보이고 저장하면 새 값이 내 정�
     discoveryStatus: 'searching',
     nickname: '새보리',
     activityRegionIds: ['locality-id'],
-    availableTimeSlots: loginResponse.guardian.availableTimeSlots,
+    // 09~10시로 저장된 예전 값은 겹치는 시간대인 오전으로 맞춘다.
+    availableTimeSlots: [
+      { dayOfWeek: 'sat', startTime: '09:00', endTime: '12:00' },
+    ],
   });
   expect(router.back).toHaveBeenCalledTimes(1);
   expect(alert).not.toHaveBeenCalled();
@@ -149,7 +152,7 @@ test('성별이 없는 계정은 개인으로 바꿀 때만 성별을 고르고 
   press('개인');
   expect(text()).toContain('한 번 설정한 성별은 바꿀 수 없어요.');
   await act(async () => press('저장'));
-  expect(text()).toContain('성별을 선택해 주세요.');
+  expect(text()).toContain('성별을 골라 주세요.');
   expect(fetchMock).toHaveBeenCalledTimes(1);
 
   press('남성');
@@ -203,7 +206,7 @@ test('커플로 바꾸면 성별 없이 보내고 저장된 성별은 서버가 
 test('쉬는 중으로 저장하면 지역·시간을 보내지 않고 선택기만 숨긴다', async () => {
   const { fetchMock } = await openEdit();
   press('쉬는 중');
-  expect(text()).not.toContain('활동 가능한 시간');
+  expect(text()).not.toContain('모두 지우기');
 
   fetchMock.mockResolvedValueOnce(json(edited({ discoveryStatus: 'paused' })));
   await act(async () => press('저장'));
@@ -218,7 +221,7 @@ test('쉬는 중으로 바꿨다가 찾는 중으로 돌리면 지역·시간이
   press('쉬는 중');
   press('찾는 중');
   expect(text()).toContain('연남동');
-  expect(text()).toContain('09:00');
+  expect(text()).toContain('요일마다 다르게 고른 1칸이 더 있어요.');
 });
 
 test('GENDER_CHANGE_NOT_ALLOWED는 알리고 다시 조회하며 자동으로 다시 보내지 않는다', async () => {
@@ -294,7 +297,7 @@ test('닉네임이 너무 짧으면 요청을 보내지 않는다', async () => 
   const { fetchMock } = await openEdit();
   input('닉네임', '가');
   await act(async () => press('저장'));
-  expect(text()).toContain('닉네임은 2~20자로 입력해 주세요.');
+  expect(text()).toContain('2~20자로 써 주세요.');
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 

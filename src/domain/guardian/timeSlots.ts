@@ -1,74 +1,131 @@
 import type { components } from '@/api/openapi';
 
 export type TimeSlot = components['schemas']['AvailableTimeSlot'];
+export type Period = 'morning' | 'forenoon' | 'afternoon' | 'evening';
 
+// 요일은 월요일이 0이다.
 export const DAY_NAMES = ['월', '화', '수', '목', '금', '토', '일'];
 const DAY_CODES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
-// 요일별로 나눈 뒤의 개수다. 서버 계약의 상한과 같다.
-const MAX_SLOTS = 21;
 
-/** "HH:mm"을 분으로 바꾼다. "24:00"은 1440이고 형식이 틀리면 NaN이다. */
-export function minutes(time: string) {
-  if (time === '24:00') return 24 * 60;
-  return /^([01]\d|2[0-3]):[0-5]\d$/.test(time)
-    ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
-    : NaN;
+export const PERIODS: readonly {
+  key: Period;
+  name: string;
+  start: string;
+  end: string;
+}[] = [
+  { key: 'morning', name: '아침', start: '06:00', end: '09:00' },
+  { key: 'forenoon', name: '오전', start: '09:00', end: '12:00' },
+  { key: 'afternoon', name: '오후', start: '12:00', end: '18:00' },
+  { key: 'evening', name: '저녁', start: '18:00', end: '21:00' },
+];
+
+export const DAY_GROUPS: readonly {
+  name: string;
+  days: readonly number[];
+}[] = [
+  { name: '평일', days: [0, 1, 2, 3, 4] },
+  { name: '주말', days: [5, 6] },
+];
+
+/** 그 요일에 고른 시간대. 구간과 1분이라도 겹치면 고른 것으로 본다. */
+export function periodsOf(slots: TimeSlot[], day: number): Period[] {
+  const ofDay = slots.filter((slot) => slot.dayOfWeek === DAY_CODES[day]);
+  // "HH:mm"은 자릿수가 같아 글자 그대로 비교해도 시각 순서와 같다.
+  return PERIODS.filter(({ start, end }) =>
+    ofDay.some((slot) => slot.startTime < end && slot.endTime > start),
+  ).map(({ key }) => key);
 }
 
-export function clock(value: number) {
-  return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
+/** 네 시간대에 맞추고, 같은 요일에서 맞닿은 시간대를 한 구간으로 합친다. */
+export function normalizeSlots(slots: TimeSlot[]): TimeSlot[] {
+  return DAY_CODES.flatMap((dayOfWeek, day) => {
+    const picked = periodsOf(slots, day);
+    const merged: TimeSlot[] = [];
+    for (const { key, start, end } of PERIODS) {
+      if (!picked.includes(key)) continue;
+      const last = merged.at(-1);
+      if (last?.endTime === start) last.endTime = end;
+      else merged.push({ dayOfWeek, startTime: start, endTime: end });
+    }
+    return merged;
+  });
 }
 
-/** 고른 요일마다 항목 하나를 더한다. 추가할 수 없으면 안내 문구를 돌려준다. */
-export function addSlots(
+/** 여러 요일의 한 시간대를 고르거나 푼다. */
+export function paint(
   slots: TimeSlot[],
-  days: number[],
-  start: string,
-  end: string,
-): { slots: TimeSlot[] } | { error: string } {
-  const from = minutes(start);
-  const to = minutes(end);
-  if (!days.length) return { error: '요일을 하나 이상 선택해 주세요.' };
-  if (!Number.isFinite(from) || !Number.isFinite(to))
-    return { error: '시간을 HH:mm 형식으로 입력해 주세요.' };
-  if (start === '24:00')
-    return { error: '24:00은 종료 시간에만 쓸 수 있어요.' };
-  if (from % 10 || to % 10)
-    return { error: '시간은 10분 단위로 입력해 주세요.' };
-  if (from >= to) return { error: '종료 시간은 시작 시간보다 늦어야 해요.' };
-
-  const added = [...days].sort().map((day) => ({
-    dayOfWeek: DAY_CODES[day],
-    startTime: start,
-    endTime: end,
-  }));
-  const overlaps = added.some((next) =>
-    slots.some(
-      (slot) =>
-        slot.dayOfWeek === next.dayOfWeek &&
-        from < minutes(slot.endTime) &&
-        to > minutes(slot.startTime),
-    ),
+  days: readonly number[],
+  period: Period,
+  on: boolean,
+): TimeSlot[] {
+  const { start, end } = PERIODS.find(({ key }) => key === period)!;
+  const cells = DAY_CODES.flatMap((dayOfWeek, day) =>
+    PERIODS.filter(
+      ({ key }) =>
+        periodsOf(slots, day).includes(key) &&
+        !(days.includes(day) && key === period),
+    ).map((cell) => ({
+      dayOfWeek,
+      startTime: cell.start,
+      endTime: cell.end,
+    })),
   );
-  if (overlaps)
-    return { error: '같은 요일의 시간이 겹치지 않게 설정해 주세요.' };
-  if (slots.length + added.length > MAX_SLOTS)
-    return { error: `요일별 시간은 ${MAX_SLOTS}개까지 추가할 수 있어요.` };
-  return { slots: [...slots, ...added] };
+  const added = on
+    ? days.map((day) => ({
+        dayOfWeek: DAY_CODES[day],
+        startTime: start,
+        endTime: end,
+      }))
+    : [];
+  return normalizeSlots([...cells, ...added]);
 }
 
-/** 시작·종료가 같은 항목을 화면의 한 줄로 묶는다. days는 요일 순서다. */
-export function groupSlots(slots: TimeSlot[]) {
-  const rows = new Map<
-    string,
-    { start: string; end: string; days: number[] }
-  >();
-  for (const { dayOfWeek, startTime, endTime } of slots) {
-    const key = `${startTime}-${endTime}`;
-    const row = rows.get(key) ?? { start: startTime, end: endTime, days: [] };
-    row.days.push(DAY_CODES.indexOf(dayOfWeek));
-    row.days.sort();
-    rows.set(key, row);
-  }
-  return [...rows.values()];
+/** 그 요일들의 시간대를 모두 골랐는지 */
+export function isPainted(
+  slots: TimeSlot[],
+  days: readonly number[],
+  period: Period,
+) {
+  return days.every((day) => periodsOf(slots, day).includes(period));
+}
+
+/** 평일·주말 표에서 빈칸으로 보이지만 실제로는 골라져 있는 칸의 수 */
+export function partialCellCount(slots: TimeSlot[]) {
+  return DAY_GROUPS.flatMap(({ days }) =>
+    PERIODS.map(({ key }) => {
+      const picked = days.filter((day) => periodsOf(slots, day).includes(key));
+      return picked.length === days.length ? 0 : picked.length;
+    }),
+  ).reduce((sum, count) => sum + count, 0);
+}
+
+/** "매일", "평일", "토요일", "월, 수, 금"처럼 쓴다. */
+export function dayText(days: readonly number[]) {
+  if (days.length === 7) return '매일';
+  const group = DAY_GROUPS.find(
+    (candidate) => candidate.days.join() === days.join(),
+  );
+  if (group) return group.name;
+  return days.length === 1
+    ? `${DAY_NAMES[days[0]]}요일`
+    : days.map((day) => DAY_NAMES[day]).join(', ');
+}
+
+/** 시간대마다 한 줄로 쓴다. 불규칙한 요일이 넷 이상이면 날수로 줄인다. */
+export function walkTimeLines(slots: TimeSlot[]) {
+  return PERIODS.map(({ key, name }) => {
+    const days = DAY_NAMES.map((_, day) => day).filter((day) =>
+      periodsOf(slots, day).includes(key),
+    );
+    const full = dayText(days);
+    const shortened = days.length > 3 && full.includes(',');
+    return {
+      period: key,
+      days,
+      shortened,
+      text: `${shortened ? `일주일에 ${days.length}일` : full} ${name}`,
+    };
+  })
+    .filter(({ days }) => days.length > 0)
+    .map(({ period, text, shortened }) => ({ period, text, shortened }));
 }

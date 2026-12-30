@@ -1,4 +1,5 @@
 import type { components } from '@/api/openapi';
+import { normalizeSlots } from '@/domain/guardian/timeSlots';
 import type {
   Activity,
   DiscoveryStatus,
@@ -31,7 +32,7 @@ export function formFromGuardian(guardian: Guardian): EditForm {
         id,
         path: path.map(({ name }) => name),
       })),
-      slots: guardian.availableTimeSlots.map((slot) => ({ ...slot })),
+      slots: normalizeSlots(guardian.availableTimeSlots),
     },
   };
 }

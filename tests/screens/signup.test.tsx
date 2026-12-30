@@ -17,6 +17,7 @@ import {
   text,
   waitFor,
 } from './helpers';
+import { tap } from '../components/touch';
 
 jest.mock('expo-router', () => ({
   Redirect: jest.fn(() => null),
@@ -50,16 +51,17 @@ test('필수 입력 오류와 개인 성별을 조건부로 표시한다', () =>
   expect(
     screen.root
       .findAllByProps({ accessibilityRole: 'radio' })
+      .filter((node) => node.props.accessibilityLabel !== '평일·주말')
       .every((node) => !node.props.accessibilityState.checked),
   ).toBe(true);
   press('회원가입');
   expect(text()).toContain('닉네임을 입력해 주세요.');
-  expect(text()).toContain('보호자 유형을 선택해 주세요.');
+  expect(text()).toContain('누구와 산책하는지 골라 주세요.');
   press('개인');
   press('회원가입');
-  expect(text()).toContain('성별을 선택해 주세요.');
+  expect(text()).toContain('성별을 골라 주세요.');
   press('커플');
-  expect(text()).not.toContain('성별을 선택해 주세요.');
+  expect(text()).not.toContain('성별을 골라 주세요.');
   expect(
     screen.root.findAllByProps({ accessibilityLabel: '여성' }),
   ).toHaveLength(0);
@@ -79,14 +81,14 @@ test('비밀번호 확인을 입력하는 동안 불일치를 바로 알린다',
 
 test('쉬는 중을 고르면 지역·시간 입력을 숨긴다', () => {
   mount(<SignupScreen />);
-  expect(count('산책 지역 선택')).toBeGreaterThan(0);
+  expect(count('시간을 고르는 방법')).toBeGreaterThan(0);
   press('쉬는 중');
-  expect(count('산책 지역 선택')).toBe(0);
-  expect(count('월요일')).toBe(0);
+  expect(count('시간을 고르는 방법')).toBe(0);
+  expect(count('평일 아침 6시부터 9시')).toBe(0);
   press('회원가입');
-  expect(text()).not.toContain('활동 지역을 1곳 이상 선택해 주세요.');
+  expect(text()).not.toContain('동네를 한 곳 이상 골라 주세요.');
   press('찾는 중');
-  expect(count('산책 지역 선택')).toBeGreaterThan(0);
+  expect(count('시간을 고르는 방법')).toBeGreaterThan(0);
 });
 
 test('비밀번호 원문이 다르면 키보드 제출도 요청하지 않는다', async () => {
@@ -131,108 +133,61 @@ async function choose(...labels: string[]) {
 test('지역을 공개 API에서 골라 추가하고 삭제한다', async () => {
   const fetchMock = mockRegionFetch();
   mount(<SignupScreen />);
-  await choose('산책 지역 선택', '서울특별시', '마포구', '망원동');
-  press('지역 선택 완료');
+  await choose('마포구', '망원동');
   expect(text()).toContain('망원동');
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
     'http://localhost:8080/api/regions',
     'http://localhost:8080/api/regions?parentId=seoul',
     'http://localhost:8080/api/regions?parentId=mapo',
   ]);
-  press('망원동 삭제');
-  expect(count('망원동 삭제')).toBe(0);
+  press('망원동 빼기');
+  expect(count('망원동 빼기')).toBe(0);
 });
 
 test('지역 조회에 실패하면 다시 시도할 수 있다', async () => {
   const fetchMock = mockRegionFetch();
   fetchMock.mockRejectedValueOnce(new Error('offline'));
   mount(<SignupScreen />);
-  await choose('산책 지역 선택');
-  await waitFor(() => expect(text()).toContain('지역을 불러오지 못했어요.'));
+  await waitFor(() => expect(text()).toContain('동네를 불러오지 못했어요'));
   await choose('다시 시도');
-  expect(count('서울특별시')).toBeGreaterThan(0);
+  await waitFor(() => expect(count('서울특별시')).toBeGreaterThan(0));
 });
 
 test('상위 지역을 바꾸면 늦게 온 이전 응답은 버린다', async () => {
   const fetchMock = mockRegionFetch();
   mount(<SignupScreen />);
-  await choose('산책 지역 선택');
+  await waitFor(() => expect(count('마포구')).toBeGreaterThan(0));
   let resolve!: (response: Response) => void;
   fetchMock.mockReturnValueOnce(
     new Promise((done) => {
       resolve = done;
     }),
   );
-  await choose('서울특별시', '시·도 단계');
+  await choose('마포구', '마포구, 다른 구 보기');
   await act(async () =>
     resolve(
       new Response(
         JSON.stringify({
-          items: [{ id: 'late', name: '늦은구', level: 'sgg' }],
+          items: [{ id: 'late', name: '늦은동', level: 'umd' }],
         }),
       ),
     ),
   );
   await flush();
-  expect(text()).not.toContain('늦은구');
-  expect(count('서울특별시')).toBeGreaterThan(0);
+  expect(text()).not.toContain('늦은동');
+  expect(count('마포구')).toBeGreaterThan(0);
 });
 
-test('지역 선택은 최대 3곳이며 취소하면 확정한 지역을 유지한다', async () => {
+test('세 곳을 고르면 나머지 동네를 누를 수 없고, 하나를 빼면 다시 고를 수 있다', async () => {
   mockRegionFetch();
   mount(<SignupScreen />);
-  await choose('산책 지역 선택', '서울특별시', '마포구');
-  await choose('망원동', '연남동', '합정동', '서교동');
-  expect(text()).toContain('최대 3곳까지 선택할 수 있어요.');
-  press('지역 선택 완료');
-  expect(count('망원동 삭제')).toBeGreaterThan(0);
-  expect(count('서교동 삭제')).toBe(0);
-  await choose('산책 지역 선택', '서울특별시', '마포구', '망원동');
-  press('지역 선택 닫기');
-  expect(count('망원동 삭제')).toBeGreaterThan(0);
-});
-
-test('시간을 추가·삭제하고 겹치는 시간은 입력을 유지한다', () => {
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  mount(<SignupScreen />);
-  press('월요일');
-  press('추가하기');
-  expect(count('09:00 12:00 시간 삭제')).toBeGreaterThan(0);
-  press('월요일');
-  press('추가하기');
-  expect(alert).toHaveBeenLastCalledWith(
-    '활동 시간을 확인해 주세요',
-    '같은 요일의 시간이 겹치지 않게 설정해 주세요.',
-  );
-  expect(
-    screen.root.findAllByProps({ accessibilityLabel: '월요일' })[0].props
-      .accessibilityState.checked,
-  ).toBe(true);
-  press('09:00 12:00 시간 삭제');
-  expect(count('09:00 12:00 시간 삭제')).toBe(0);
-});
-
-test('요일별 시간이 21개를 넘으면 추가하지 않는다', () => {
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  mount(<SignupScreen />);
-  const addEveryDay = (start: string, end: string) => {
-    ['월', '화', '수', '목', '금', '토', '일'].forEach((day) =>
-      press(`${day}요일`),
-    );
-    input('시작 시간', start);
-    input('종료 시간', end);
-    press('추가하기');
-  };
-  addEveryDay('01:00', '02:00');
-  addEveryDay('03:00', '04:00');
-  addEveryDay('23:00', '24:00');
-  expect(alert).not.toHaveBeenCalled();
-  addEveryDay('05:00', '06:00');
-  expect(alert).toHaveBeenCalledWith(
-    '활동 시간을 확인해 주세요',
-    '요일별 시간은 21개까지 추가할 수 있어요.',
-  );
-  expect(count('05:00 06:00 시간 삭제')).toBe(0);
+  await choose('마포구', '망원동', '연남동', '합정동');
+  expect(text()).toContain('3곳을 모두 골랐어요.');
+  tap(screen, '서교동');
+  expect(count('서교동 빼기')).toBe(0);
+  tap(screen, '망원동 빼기');
+  tap(screen, '서교동');
+  expect(count('서교동 빼기')).toBeGreaterThan(0);
 });
 
 const created = () =>
@@ -284,10 +239,9 @@ async function fillForm(profile = '가족', status = '찾는 중') {
   if (profile === '개인') press('여성');
   press(status);
   if (status === '쉬는 중') return;
-  await choose('산책 지역 선택', '서울특별시', '마포구', '망원동');
-  press('지역 선택 완료');
-  press('월요일');
-  press('추가하기');
+  await choose('마포구', '망원동');
+  press('요일마다 다르게');
+  press('월요일 오전 9시부터 12시');
 }
 
 async function submit() {
@@ -355,11 +309,11 @@ test('지역과 시간이 없거나 입력 규칙에 어긋나면 요청하지 �
   input('닉네임', ' 산책');
   input('비밀번호', 'password');
   press('회원가입');
-  expect(text()).toContain('공백은 가운데에 한 칸씩만 돼요.');
+  expect(text()).toContain('띄어쓰기는 가운데에 한 칸씩만 돼요.');
   expect(text()).toContain('비밀번호 조건을 확인해 주세요.');
-  expect(text()).toContain('활동 지역을 1곳 이상 선택해 주세요.');
-  expect(text()).toContain('활동 가능한 시간을 1개 이상 추가해 주세요.');
-  expect(fetchMock).not.toHaveBeenCalled();
+  expect(text()).toContain('동네를 한 곳 이상 골라 주세요.');
+  expect(text()).toContain('산책 시간을 한 칸 이상 골라 주세요.');
+  expect(signupCalls(fetchMock)).toHaveLength(0);
 });
 
 test('가입 중에 다시 눌러도 요청은 한 번이다', async () => {
@@ -495,37 +449,4 @@ test('서버 오류면 잠시 후 재시도를 안내한다', async () => {
     '회원가입 실패',
     '가입하지 못했어요. 잠시 후 다시 시도해 주세요.',
   );
-});
-
-test.each([
-  ['00:00', '00:00'],
-  ['09:05', '12:00'],
-  ['24:00', '24:00'],
-  ['23:59', '23:50'],
-  ['24:09', '12:00'],
-])('유효하지 않은 시간 범위 %s–%s는 목록에 추가하지 않는다', (start, end) => {
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  mount(<SignupScreen />);
-  press('월요일');
-  input('시작 시간', start);
-  input('종료 시간', end);
-  press('추가하기');
-  expect(alert).toHaveBeenCalledWith(
-    '활동 시간을 확인해 주세요',
-    expect.any(String),
-  );
-  expect(
-    screen.root.findAllByProps({
-      accessibilityLabel: `${start} ${end} 시간 삭제`,
-    }),
-  ).toHaveLength(0);
-  const fields = screen.root.findAllByType(TextInput);
-  expect(
-    fields.find((node) => node.props.accessibilityLabel === '시작 시간')!.props
-      .value,
-  ).toBe(start);
-  expect(
-    fields.find((node) => node.props.accessibilityLabel === '종료 시간')!.props
-      .value,
-  ).toBe(end);
 });

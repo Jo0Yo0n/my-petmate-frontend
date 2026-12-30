@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -12,18 +13,22 @@ import type { Guardian } from '@/api/guardians';
 import { DesignIcon } from '@/components/DesignIcon';
 import { Button } from '@/components/Button';
 import { SectionHeader } from '@/components/SectionHeader';
+import { SelectField } from '@/components/SelectField';
 import { Spinner } from '@/components/Spinner';
 import { TextField } from '@/components/TextField';
+import { regionName } from '@/domain/guardian/regionName';
 import { useProfileEdit } from '../useProfileEdit';
-import { ActivityFields } from './ActivityFields';
 import { DiscoveryStatusField } from './DiscoveryStatusField';
 import { GenderField } from './GenderField';
 import { ProfileTypeField } from './ProfileTypeField';
+import { RegionPicker } from './region-picker/RegionPicker';
+import { WalkTimePicker } from './WalkTimePicker';
 
 /** 내 정보 수정 폼. 서버 값을 받은 뒤에만 그린다. */
 export function ProfileEditForm({ guardian }: { guardian: Guardian }) {
   const { form, update, errors, savedGender, submit, leave, isSubmitting } =
     useProfileEdit(guardian);
+  const [picking, setPicking] = useState(false);
   const individual = form.profileType === 'individual';
   const searching = form.discoveryStatus === 'searching';
 
@@ -94,10 +99,29 @@ export function ProfileEditForm({ guardian }: { guardian: Guardian }) {
                 title="활동 지역과 시간"
                 description="자주 걷는 동네와 편한 시간으로 산책 친구를 찾아요."
               />
-              <ActivityFields
-                value={form.activity}
-                onChange={(activity) => update({ activity })}
-                errors={{ regions: errors.regions, slots: errors.slots }}
+              <SelectField
+                label="동네"
+                value={form.activity.regions
+                  .map((region) => regionName(region, form.activity.regions))
+                  .join(', ')}
+                placeholder="골라 주세요"
+                error={errors.regions}
+                onPress={() => setPicking(!picking)}
+              />
+              {picking ? (
+                <RegionPicker
+                  value={form.activity.regions}
+                  onChange={(regions) =>
+                    update({ activity: { ...form.activity, regions } })
+                  }
+                />
+              ) : null}
+              <WalkTimePicker
+                value={form.activity.slots}
+                onChange={(slots) =>
+                  update({ activity: { ...form.activity, slots } })
+                }
+                error={errors.slots}
               />
             </>
           )}
