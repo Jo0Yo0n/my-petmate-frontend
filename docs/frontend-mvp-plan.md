@@ -2,7 +2,7 @@
 
 ## 현재 위치
 
-F0→F1은 완료했다. 근거는 [F0·F1 구현 계획](f0-f1-implementation-plan.md)이다. 지금은 프론트 구조 정리와 UI 재설계를 진행한다. 재설계는 [F1 재디자인 구현 계획](f1-redesign-plan.md)을 따른다. F2는 그 뒤에 착수하며 대기 중이다. F2 상세 구현 계획은 착수할 때 만든다.
+F0→F1은 완료했다. 근거는 [F0·F1 구현 계획](f0-f1-implementation-plan.md)이다. [F1 재디자인](f1-redesign-plan.md)은 구현을 마쳤고 iOS Simulator 확인과 리뷰가 남았다. F2는 그 뒤에 착수하며 대기 중이다. F2 상세 구현 계획은 착수할 때 만든다.
 
 ## 범위
 

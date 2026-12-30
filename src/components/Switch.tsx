@@ -48,7 +48,9 @@ export function Switch({
     >
       <View style={styles.copy}>
         <Text style={styles.label}>{label}</Text>
-        <Text style={styles.description}>{description}</Text>
+        <Text lineBreakStrategyIOS="hangul-word" style={styles.description}>
+          {description}
+        </Text>
       </View>
       <Animated.View
         style={[

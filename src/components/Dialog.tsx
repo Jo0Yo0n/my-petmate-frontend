@@ -96,7 +96,9 @@ function DialogFrame({
           <Text accessibilityRole="header" style={styles.title}>
             {title}
           </Text>
-          <Text style={styles.text}>{text}</Text>
+          <Text lineBreakStrategyIOS="hangul-word" style={styles.text}>
+            {text}
+          </Text>
           <FieldMessage error={error} />
           <View style={styles.actions}>{children}</View>
         </Animated.View>

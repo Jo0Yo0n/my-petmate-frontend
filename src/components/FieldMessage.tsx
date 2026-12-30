@@ -18,11 +18,19 @@ export function FieldMessage({
   }, [error]);
   if (error)
     return (
-      <Text accessibilityRole="alert" style={[styles.message, styles.error]}>
+      <Text
+        lineBreakStrategyIOS="hangul-word"
+        accessibilityRole="alert"
+        style={[styles.message, styles.error]}
+      >
         {error}
       </Text>
     );
-  return help ? <Text style={styles.message}>{help}</Text> : null;
+  return help ? (
+    <Text lineBreakStrategyIOS="hangul-word" style={styles.message}>
+      {help}
+    </Text>
+  ) : null;
 }
 
 const styles = StyleSheet.create({

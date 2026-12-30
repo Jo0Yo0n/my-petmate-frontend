@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | Controller | `app/*.tsx` (page) | 훅을 불러 조립하고 그린다 | 상태 규칙·전송·응답 해석 |
 | Service | `features/*/useXxx.ts` | 상태와 흐름(저장하기, 다시 조회하기) | 그리기, 응답 모양 검사 |
-| 보안 컨텍스트 | `session/` | 토큰 보관·갱신·복원·종료, 세션 종료 안내 문구 | 서버 데이터 보관, QueryClient 직접 사용(`SessionProvider`만 연결) |
+| 보안 컨텍스트 | `session/` | 토큰 보관·갱신·복원·종료, 세션이 끝난 이유 구분 | 서버 데이터 보관, QueryClient 직접 사용(`SessionProvider`만 연결) |
 | 캐시 | TanStack Query | 서버 데이터 원본, 조회 상태 | 토큰 보관, 기기 저장 |
 | Repository·DTO | `api/` | 서버 호출, 응답 모양 검사 | React 사용 |
 | 도메인·검증 | `domain/`, 기능 안의 순수 함수 | React 없이 값 변환·검사 | 서버 호출 |
@@ -52,7 +52,7 @@ src/
 ## 이름
 
 - 훅은 `use`로 시작한다. (`useProfileEdit`)
-- 컴포넌트는 쓰이는 곳이 아니라 하는 일로 짓는다. (`RegionPicker`, `SectionHeader`)
+- 컴포넌트는 쓰이는 곳이 아니라 하는 일로 짓는다. (`RegionPicker`, `StatePanel`)
 - 파일 이름은 내보내는 컴포넌트·훅 이름과 같게 한다.
 - 쿼리 키는 `api/`의 키 객체에서만 만든다. (`guardianKeys.me(generation)`) 화면·훅에서 배열을 직접 쓰지 않는다.
 

@@ -102,7 +102,10 @@ function ToastCard({ kind, text }: Toast) {
       <View style={[styles.mark, { backgroundColor: look.mark }]}>
         <DesignIcon name={look.icon} size={14} color={look.iconColor} />
       </View>
-      <Text style={[styles.text, kind === 'failed' && styles.failedText]}>
+      <Text
+        lineBreakStrategyIOS="hangul-word"
+        style={[styles.text, kind === 'failed' && styles.failedText]}
+      >
         {text}
       </Text>
     </Animated.View>

@@ -36,7 +36,11 @@ export function StatePanel({
       >
         {title}
       </Text>
-      {text ? <Text style={styles.text}>{text}</Text> : null}
+      {text ? (
+        <Text lineBreakStrategyIOS="hangul-word" style={styles.text}>
+          {text}
+        </Text>
+      ) : null}
       {action || secondary ? (
         <View style={styles.actions}>
           {action ? <Button {...action} /> : null}

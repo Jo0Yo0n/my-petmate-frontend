@@ -598,31 +598,33 @@
 
 ## 앱 코드와 맞추기
 
-색, 글자, 간격, 곡률, 움직임의 이름과 값은 `src/lib/theme.ts` 한 파일에 둔다. 화면과 부품에는 숫자와 색 값을 직접 쓰지 않는다. 이 파일은 재디자인 구현의 첫 작업에서 만든다. 여러 기능이 쓰는 부품은 `src/components/`, 한 기능만 쓰는 부품은 그 기능의 `components/`에 둔다.
+색, 글자, 간격, 곡률, 움직임의 이름과 값은 `src/lib/theme.ts` 한 파일에 둔다. 화면과 부품에는 숫자와 색 값을 직접 쓰지 않는다. 여러 기능이 쓰는 부품은 `src/components/`, 한 기능만 쓰는 부품은 그 기능의 `components/`에 둔다.
 
-| 이 문서의 부품 | 지금 코드 | 할 일 |
+| 이 문서의 부품 | 앱의 부품 | 남은 일 |
 | --- | --- | --- |
-| 버튼 | `PrimaryButton` | 종류(보조, 로그아웃, 위험, 글자)와 진행 중 더하기 |
-| 아이콘 버튼 | 없음 | 새로 만들기 |
-| 입력칸 | `TextField` | 도움말, 눈 모양 버튼, 단위 더하기 |
-| 고르는 칸 | 없음 | 새로 만들기 |
-| 고르는 타일 | `Choices` | 모양을 바꾸고 여러 개 고르기 더하기 |
-| 산책 시간 표 | `TimeRangeInput` | 표로 바꾸고 옛 부품은 지우기 |
-| 스위치 | `DiscoveryStatusField` | 스위치로 바꾸기 |
-| 둘 중 하나 고르기, 밑줄 탭 | 없음 | 새로 만들기 |
-| 반려견 카드, 정보 줄, 발바닥 진행 표시, 새 소식 점과 수 | 없음 | 새로 만들기 |
-| 위쪽 제목 줄 | `AuthHeading` | 네 종류로 다시 만들기 |
-| 새 시안에 없음 | `SectionHeader` | 번호 붙은 제목은 쓰지 않으므로 지우기 |
-| 하단 탭 | 없음 | Expo Router의 탭에 우리 모양 입히기 |
+| 버튼, 글자 버튼 | `Button`, `TextButton` | 없음 |
+| 아이콘 버튼 | `IconButton` | 없음 |
+| 입력칸 | `TextField`, `FieldMessage` | 없음 |
+| 고르는 칸 | `SelectField` | F2의 반려견 등록에서 처음 쓴다 |
+| 고르는 타일 | `ChoiceTile`, `ChoiceGroup` | 여러 개 고르기는 F2에서 확인 |
+| 산책 시간 표 | `WalkTimePicker`, `WalkTimeTable` | 없음 |
+| 스위치 | `Switch` | 없음 |
+| 둘 중 하나 고르기, 밑줄 탭 | `SegmentedControl`, `UnderlineTabs` | 없음 |
+| 발바닥 표시, 진행 표시 | `PawStamp`, `PawProgress` | 없음 |
+| 반려견 카드, 새 소식 점과 수 | 없음 | F2부터 만들기 |
+| 흰 면, 정보 줄, 누르는 줄 | `Panel`, `InfoLine`, `LinkRow`, `RowButton` | 없음 |
+| 위쪽 제목 줄 | `StepHeader`, `TitleHeader` | 채팅의 제목 줄은 채팅 단계에서 만들기 |
+| 하단 탭 | `TabBar` | 새 소식 점은 매칭 단계에서 더하기 |
+| 고정한 버튼 자리와 흐림 | `FixedFooter`, `FadeEdge` | 없음 |
 | 말풍선과 채팅 입력칸 | 없음 | 채팅 단계에서 만들기 |
-| 불러오는 빈 면, 발바닥 세 개 | `Spinner` | 발바닥으로 바꾸고 빈 면 더하기 |
-| 빈 화면과 실패 화면 | `ErrorCard` | 그림과 빈 화면 더하기 |
-| 고른 동네 | `RegionPicker` | 모양 바꾸기 |
-| 동의 항목, 연결 끊김 띠 | 없음 | 새로 만들기 |
-| 짧은 알림 | 없음 | 새로 만들기 |
-| 확인 창과 알림 창 | iOS 기본 `Alert` | 우리 모양의 창으로 바꾸기 |
-| 시트 | `RegionSheet` | 공용 시트를 만들고, 동네는 화면으로 옮기기 |
-| 사진 고르기 | `ProfilePhotoPicker`, `PhotoAvatarButton` | 카드 비율의 사진 칸으로 바꾸기 |
+| 불러오는 빈 면, 발바닥 세 개 | `Bone`, `PawLoading` | 없음 |
+| 빈 화면과 실패 화면 | `StatePanel`, `DogArt` | 없음 |
+| 고른 동네 | `RegionPicker` | 없음 |
+| 동의 항목, 연결 끊김 띠 | `ConsentItem`, `RetryBanner` | 사진 위에 뜨는 띠는 F3에서 만들기 |
+| 짧은 알림 | `ToastProvider`, `useToast` | 없음 |
+| 확인 창과 알림 창 | `ConfirmDialog`, `AlertDialog` | 없음 |
+| 시트 | `Sheet` | 높이가 바뀌는 견종 시트는 F2에서 만들기 |
+| 사진 고르기 | `ProfilePhotoPicker`, `PhotoAvatarButton` | F2에서 카드 비율의 사진 칸으로 바꾸기 |
 
 값이나 부품을 바꿀 때는 이 문서, 시안, 코드를 같은 작업에서 함께 고친다. 이름을 바꾸거나 없앨 때는 쓰는 곳을 모두 옮긴 뒤 지운다.
 
