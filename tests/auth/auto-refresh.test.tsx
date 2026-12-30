@@ -577,7 +577,14 @@ async function signInProfile() {
 const shows = (label: string) =>
   screen.root.findAll((node) => node.props.accessibilityLabel === label)
     .length > 0;
-function pressRetry() {
+// Query는 결과를 다음 틱에 알리므로 버튼이 그려질 때까지 기다렸다가 누른다.
+async function waitForRetry() {
+  for (let tick = 0; tick < 20 && !shows('다시 시도'); tick += 1)
+    await settle();
+  expect(shows('다시 시도')).toBe(true);
+}
+async function pressRetry() {
+  await waitForRetry();
   const button = screen.root.findAll(
     (node) =>
       node.props.accessibilityLabel === '다시 시도' &&
@@ -602,10 +609,10 @@ test.each([
     );
 
     expect(session.guardian).not.toBeNull();
-    expect(shows('다시 시도')).toBe(true);
+    await waitForRetry();
     expect(callsTo('/api/auth/refresh')).toHaveLength(1);
 
-    pressRetry();
+    await pressRetry();
     await settle();
     await act(() => answer(pending('/api/guardians/me')[0], expired()));
     expect(callsTo('/api/auth/refresh')).toHaveLength(2);
@@ -649,7 +656,7 @@ test('회전 응답을 받지 못한 뒤 다시 시도해 AUTH_REFRESH_INVALID�
   await act(() => answer(callsTo('/api/auth/refresh')[0], 'network-error'));
   expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
 
-  pressRetry();
+  await pressRetry();
   await settle();
   await act(() => answer(pending('/api/guardians/me')[0], expired()));
   await act(() =>
