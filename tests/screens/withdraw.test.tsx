@@ -4,6 +4,7 @@ import { act } from 'react-test-renderer';
 import * as SecureStore from 'expo-secure-store';
 import ProfileScreen from '@/app/(tabs)/profile';
 import type { AuthSession } from '@/session/authSession';
+import { sessionNoticeOf } from '@/session/notices';
 import { useAuthSession } from '@/session/SessionProvider';
 import { isSignedIn, TestSessionProvider } from '../TestProviders';
 import {
@@ -148,21 +149,18 @@ test('탈퇴 확인을 연타해도 요청은 한 번만 나간다', async () =>
 test.each([
   ['통신 실패', () => Promise.reject(new TypeError('network'))],
   ['서버 오류', () => Promise.resolve(problem(500, 'INTERNAL_SERVER_ERROR'))],
-])(
-  '%s이면 결과 불명확으로 안내하고 세션을 지우지 않는다',
-  async (_name, respond) => {
-    const { fetchMock } = await openProfile();
-    fetchMock.mockImplementationOnce(respond as () => Promise<Response>);
-    await confirmWithdraw();
+])('%s이면 실패로 알리고 세션을 지우지 않는다', async (_name, respond) => {
+  const { fetchMock } = await openProfile();
+  fetchMock.mockImplementationOnce(respond as () => Promise<Response>);
+  await confirmWithdraw();
 
-    expect(text()).toContain('탈퇴 결과를 확인하지 못했어요.');
-    expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
-    expect(isSignedIn()).toBe(true);
-    expect(text()).toContain('보리네');
-  },
-);
+  expect(text()).toContain('탈퇴하지 못했어요. 다시 시도해 주세요.');
+  expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+  expect(isSignedIn()).toBe(true);
+  expect(text()).toContain('보리네');
+});
 
-test('결과 불명확 뒤 다시 시도해 ACCOUNT_WITHDRAWN을 받으면 세션을 끝내고 기기 토큰을 지운다', async () => {
+test('실패 뒤 다시 시도해 ACCOUNT_WITHDRAWN을 받으면 탈퇴 성공으로 끝낸다', async () => {
   const { fetchMock } = await openProfile();
   fetchMock.mockResolvedValueOnce(problem(500, 'INTERNAL_SERVER_ERROR'));
   await confirmWithdraw();
@@ -172,9 +170,11 @@ test('결과 불명확 뒤 다시 시도해 ACCOUNT_WITHDRAWN을 받으면 세�
   expect(withdrawCalls(fetchMock)).toHaveLength(2);
   expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
   expect(isSignedIn()).toBe(false);
+  // 앞 요청이 이미 처리됐다는 뜻이므로 "탈퇴한 계정" 오류가 아니라 작별 인사를 남긴다.
+  expect(sessionNoticeOf(auth.store.getState())).toBe('farewell');
 });
 
-test('탈퇴 성공 뒤 기기 삭제에 실패하면 탈퇴 완료와 정리 실패를 알리고, 다시 시도로 끝낸다', async () => {
+test('탈퇴 성공 뒤 기기 삭제에 실패해도 탈퇴 성공으로 끝낸다', async () => {
   const { fetchMock } = await openProfile();
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
   jest
@@ -182,18 +182,9 @@ test('탈퇴 성공 뒤 기기 삭제에 실패하면 탈퇴 완료와 정리 �
     .mockRejectedValueOnce(new Error('keychain unavailable'));
   await confirmWithdraw();
 
-  expect(text()).toContain('탈퇴는 끝났어요');
-  expect(text()).toContain('이 기기의 로그인 정보를 지우지 못했어요.');
-  // 이미 탈퇴했으므로 취소할 수 없다.
-  expect(text()).not.toContain('취소');
-  expect(text()).not.toMatch(/fixture-(access|refresh)|keychain unavailable/);
-  expect(isSignedIn()).toBe(true);
-
-  await act(async () => press('다시 시도'));
-  // 서버 요청은 다시 보내지 않고 기기 삭제만 다시 한다.
   expect(withdrawCalls(fetchMock)).toHaveLength(1);
-  expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(2);
   expect(isSignedIn()).toBe(false);
+  expect(sessionNoticeOf(auth.store.getState())).toBe('farewell');
 });
 
 test('응답을 기다리는 중 세션이 끝나면 늦은 성공 응답은 무시한다', async () => {

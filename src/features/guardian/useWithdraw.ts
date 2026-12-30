@@ -1,29 +1,6 @@
 import { useState } from 'react';
 import { useSubmitMutation } from '@/hooks/useSubmitMutation';
-import type { WithdrawOutcome } from '@/session/authSession';
 import { useAuthSession } from '@/session/SessionProvider';
-
-type Problem = Extract<WithdrawOutcome, 'unclear' | 'cleanup-failed'>;
-
-const copies = {
-  ask: {
-    title: '정말 탈퇴할까요?',
-    text: '탈퇴하면 되돌릴 수 없어요.',
-    confirmLabel: '탈퇴하기',
-  },
-  unclear: {
-    title: '정말 탈퇴할까요?',
-    text: '탈퇴하면 되돌릴 수 없어요.',
-    confirmLabel: '다시 시도',
-    error: '탈퇴 결과를 확인하지 못했어요. 다시 시도해 주세요.',
-  },
-  'cleanup-failed': {
-    title: '탈퇴는 끝났어요',
-    text: '이 기기에 남은 정보만 정리하면 돼요.',
-    confirmLabel: '다시 시도',
-    error: '이 기기의 로그인 정보를 지우지 못했어요.',
-  },
-};
 
 /**
  * 확인 → POST /api/guardians/me/withdraw. 실패는 확인 창 안에서 알린다.
@@ -32,31 +9,31 @@ const copies = {
 export function useWithdraw() {
   const auth = useAuthSession();
   const [visible, setVisible] = useState(false);
-  const [problem, setProblem] = useState<Problem>();
+  const [failed, setFailed] = useState(false);
   const { submit, isPending } = useSubmitMutation({
     mutationFn: () => auth.withdraw(),
   });
 
   return {
     ask: () => {
-      setProblem(undefined);
+      setFailed(false);
       setVisible(true);
     },
     dialog: {
-      ...copies[problem ?? 'ask'],
+      title: '정말 탈퇴할까요?',
+      text: '탈퇴하면 되돌릴 수 없어요.',
+      confirmLabel: failed ? '다시 시도' : '탈퇴하기',
+      error: failed ? '탈퇴하지 못했어요. 다시 시도해 주세요.' : undefined,
       visible,
       busy: isPending,
       busyLabel: '탈퇴하는 중',
-      // 탈퇴가 끝났으면 되돌아갈 곳이 없으므로 취소를 두지 않는다.
-      onCancel:
-        problem === 'cleanup-failed' ? undefined : () => setVisible(false),
+      onCancel: () => setVisible(false),
       onConfirm: () =>
         submit(undefined, {
           onSuccess: (outcome) => {
-            if (outcome === 'unclear' || outcome === 'cleanup-failed')
-              setProblem(outcome);
+            if (outcome === 'failed') setFailed(true);
           },
-          onError: () => setProblem('unclear'),
+          onError: () => setFailed(true),
         }),
     },
   };
