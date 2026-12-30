@@ -51,20 +51,20 @@ test('잘못된 로그인 입력은 요청하지 않고 이메일만 정규화�
   mount(<LoginScreen />);
   input('이메일', 'invalid');
   input('비밀번호', 'x'.repeat(73));
-  expect(text()).not.toContain('이메일 주소 형식을 확인해 주세요.');
+  expect(text()).not.toContain('이메일 주소를 확인해 주세요.');
 
   press('로그인');
-  expect(text()).toContain('이메일 주소 형식을 확인해 주세요.');
+  expect(text()).toContain('이메일 주소를 확인해 주세요.');
   expect(text()).toContain('비밀번호는 72자 이하로 입력해 주세요.');
   expect(fetchMock).not.toHaveBeenCalled();
   expect(screen.root.findAllByType(Spinner)).toHaveLength(0);
 
   input('이메일', 'mate@.');
-  expect(text()).toContain('이메일 주소 형식을 확인해 주세요.');
+  expect(text()).toContain('이메일 주소를 확인해 주세요.');
 
   input('이메일', ' MATE@EXAMPLE.COM ');
   input('비밀번호', ' ');
-  expect(text()).not.toContain('이메일 주소 형식을 확인해 주세요.');
+  expect(text()).not.toContain('이메일 주소를 확인해 주세요.');
   expect(text()).not.toContain('비밀번호는 72자 이하로 입력해 주세요.');
   await act(async () => {
     screen.root

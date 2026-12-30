@@ -2,10 +2,10 @@ import { expect, jest, test } from '@jest/globals';
 import { Redirect, router } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { act } from 'react-test-renderer';
-import { Alert, Modal, TextInput } from 'react-native';
+import { TextInput } from 'react-native';
 import SignupScreen from '@/app/signup';
 import LoginScreen from '@/app/login';
-import { Spinner } from '@/components/Spinner';
+import { ToastProvider } from '@/components/Toast';
 import {
   flush,
   input,
@@ -20,6 +20,7 @@ import {
 import { tap } from '../components/touch';
 
 jest.mock('expo-router', () => ({
+  Stack: { Screen: () => null },
   Redirect: jest.fn(() => null),
   router: {
     push: jest.fn(),
@@ -46,30 +47,157 @@ jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: jest.fn(),
 }));
 
-test('필수 입력 오류와 개인 성별을 조건부로 표시한다', () => {
-  mount(<SignupScreen />);
+const count = (label: string) =>
+  screen.root.findAllByProps({ accessibilityLabel: label }).length;
+
+const signup = () =>
+  mount(
+    <ToastProvider>
+      <SignupScreen />
+    </ToastProvider>,
+  );
+
+function fillAccount() {
+  input('닉네임', '산책 친구');
+  input('이메일', ' MATE@Example.com ');
+  input('비밀번호', 'Pass123!');
+  input('비밀번호 확인', 'Pass123!');
+}
+
+/** 첫 단계를 채우고 둘째 단계로 간다. */
+function toWalkers() {
+  signup();
+  fillAccount();
+  press('다음');
+}
+
+const progress = (step: number, total = 4) =>
+  expect(count(`${total}단계 중 ${step}단계`)).toBeGreaterThan(0);
+
+test('빈 칸이 있으면 다음 단계로 가지 않는다', () => {
+  signup();
+  press('다음');
+  progress(1);
+  expect(text()).toContain('닉네임을 입력해 주세요.');
+  expect(text()).toContain('이메일을 입력해 주세요.');
+  expect(text()).toContain('비밀번호를 한 번 더 입력해 주세요.');
+  input('닉네임', ' 산책');
+  expect(text()).not.toContain('닉네임을 입력해 주세요.');
+  press('다음');
+  progress(1);
+  expect(text()).toContain('띄어쓰기는 가운데에 한 칸씩만 돼요.');
+});
+
+test('누구와 산책하는지, 개인이면 성별, 지금 찾을지를 골라야 다음으로 간다', () => {
+  toWalkers();
+  progress(2);
   expect(
     screen.root
       .findAllByProps({ accessibilityRole: 'radio' })
-      .filter((node) => node.props.accessibilityLabel !== '평일·주말')
       .every((node) => !node.props.accessibilityState.checked),
   ).toBe(true);
-  press('회원가입');
-  expect(text()).toContain('닉네임을 입력해 주세요.');
+  press('다음');
+  progress(2);
   expect(text()).toContain('누구와 산책하는지 골라 주세요.');
+  expect(text()).toContain('지금 찾을지 골라 주세요.');
   press('개인');
-  press('회원가입');
+  press('네, 바로 찾을게요');
+  press('다음');
+  progress(2);
   expect(text()).toContain('성별을 골라 주세요.');
   press('커플');
+  expect(count('여성')).toBe(0);
+  press('개인');
   expect(text()).not.toContain('성별을 골라 주세요.');
+});
+
+test('바로 찾기를 고르고 다음을 누르면 동네가 오류 없이 나타나고, 고르지 않으면 넘어가지 않는다', async () => {
+  const fetchMock = mockSignupFetch(created);
+  toWalkers();
+  press('가족');
+  press('네, 바로 찾을게요');
+  press('다음');
+  progress(3);
+  expect(text()).not.toContain('동네를 한 곳 이상 골라 주세요.');
+  press('다음');
+  progress(3);
+  expect(text()).toContain('동네를 한 곳 이상 골라 주세요.');
+  await choose('마포구', '망원동');
+  expect(text()).not.toContain('동네를 한 곳 이상 골라 주세요.');
+  press('다음');
+  progress(4);
+  expect(text()).not.toContain('산책 시간을 한 칸 이상 골라 주세요.');
+  press('가입하기');
+  expect(text()).toContain('산책 시간을 한 칸 이상 골라 주세요.');
+  expect(signupCalls(fetchMock)).toHaveLength(0);
+});
+
+test('뒤로 갔다 와도 입력이 남는다', async () => {
+  mockRegionFetch();
+  toWalkers();
+  press('가족');
+  press('네, 바로 찾을게요');
+  press('다음');
+  await choose('마포구', '망원동');
+  press('뒤로');
+  progress(2);
+  press('뒤로');
+  progress(1);
   expect(
-    screen.root.findAllByProps({ accessibilityLabel: '여성' }),
-  ).toHaveLength(0);
+    screen.root.findAllByType(TextInput).map((node) => node.props.value),
+  ).toEqual(['산책 친구', ' MATE@Example.com ', 'Pass123!', 'Pass123!']);
+  expect(router.back).not.toHaveBeenCalled();
+  press('다음');
+  press('다음');
+  expect(count('망원동 빼기')).toBeGreaterThan(0);
+});
+
+test('나중에 찾기를 고르면 두 단계로 끝나고 동네와 시간 없이 가입한다', async () => {
+  const fetchMock = mockSignupFetch(created);
+  toWalkers();
+  press('가족');
+  press('나중에 찾을게요');
+  progress(2, 2);
+  expect(count('다음')).toBe(0);
+  await submit();
+  const body = JSON.parse(String(signupCalls(fetchMock)[0][1]!.body));
+  expect(body.discoveryStatus).toBe('paused');
+  expect(body).not.toHaveProperty('activityRegionIds');
+  expect(body).not.toHaveProperty('availableTimeSlots');
+});
+
+test('비밀번호를 쓰는 동안 채운 조건을 알린다', () => {
+  signup();
+  const rules = () =>
+    screen.root
+      .findAll(
+        (node) =>
+          typeof node.type === 'string' &&
+          /, (채움|빠짐)$/.test(node.props.accessibilityLabel ?? ''),
+      )
+      .map((node) => node.props.accessibilityLabel);
+  expect(rules()).toEqual([
+    '대문자, 빠짐',
+    '소문자, 빠짐',
+    '숫자, 빠짐',
+    '특수문자, 빠짐',
+    '8자 이상, 빠짐',
+  ]);
+  input('비밀번호', 'Pass1');
+  expect(rules()).toEqual([
+    '대문자, 채움',
+    '소문자, 채움',
+    '숫자, 채움',
+    '특수문자, 빠짐',
+    '8자 이상, 빠짐',
+  ]);
+  input('비밀번호', 'Pass1?');
+  expect(text()).toContain('특수문자는 !@#$%^&*만 돼요');
 });
 
 test('비밀번호 확인을 입력하는 동안 불일치를 바로 알린다', () => {
-  mount(<SignupScreen />);
-  const message = '비밀번호가 일치하지 않아요.';
+  signup();
+  const message = '비밀번호가 서로 달라요.';
   input('비밀번호', 'Pass123!');
   input('비밀번호 확인', 'Pass');
   expect(text()).toContain(message);
@@ -79,30 +207,22 @@ test('비밀번호 확인을 입력하는 동안 불일치를 바로 알린다',
   expect(text()).toContain(message);
 });
 
-test('쉬는 중을 고르면 지역·시간 입력을 숨긴다', () => {
-  mount(<SignupScreen />);
-  expect(count('시간을 고르는 방법')).toBeGreaterThan(0);
-  press('쉬는 중');
-  expect(count('시간을 고르는 방법')).toBe(0);
-  expect(count('평일 아침 6시부터 9시')).toBe(0);
-  press('회원가입');
-  expect(text()).not.toContain('동네를 한 곳 이상 골라 주세요.');
-  press('찾는 중');
-  expect(count('시간을 고르는 방법')).toBeGreaterThan(0);
-});
-
-test('비밀번호 원문이 다르면 키보드 제출도 요청하지 않는다', async () => {
-  const fetchMock = mockSignupFetch(() => created());
-  await fillForm();
+test('비밀번호 확인 칸의 키보드 완료는 다음과 같다', () => {
+  const finish = () =>
+    act(() =>
+      screen.root
+        .findAllByType(TextInput)
+        .find((node) => node.props.accessibilityLabel === '비밀번호 확인')!
+        .props.onSubmitEditing(),
+    );
+  signup();
+  fillAccount();
   input('비밀번호 확인', 'pass123!');
-  await act(async () =>
-    screen.root
-      .findAllByType(TextInput)
-      .find((node) => node.props.accessibilityLabel === '비밀번호 확인')!
-      .props.onSubmitEditing(),
-  );
-  expect(text()).toContain('비밀번호가 일치하지 않아요.');
-  expect(signupCalls(fetchMock)).toHaveLength(0);
+  finish();
+  progress(1);
+  input('비밀번호 확인', 'Pass123!');
+  finish();
+  progress(2);
 });
 
 test('로그인에서 가입으로 이동하고 돌아오며 직접 진입에서도 로그인으로 이동한다', () => {
@@ -110,16 +230,13 @@ test('로그인에서 가입으로 이동하고 돌아오며 직접 진입에서
   press('회원가입 →');
   expect(router.push).toHaveBeenCalledWith('/signup');
   act(() => screen.unmount());
-  mount(<SignupScreen />);
-  press('로그인');
+  signup();
+  press('뒤로');
   expect(router.back).toHaveBeenCalledTimes(1);
   jest.mocked(router.canGoBack).mockReturnValueOnce(false);
-  press('← 로그인으로');
+  press('뒤로');
   expect(router.replace).toHaveBeenCalledWith('/login');
 });
-
-const count = (label: string) =>
-  screen.root.findAllByProps({ accessibilityLabel: label }).length;
 
 // 지역 목록은 Query가 몇 틱 뒤에 그리므로 버튼이 보일 때까지 기다렸다가 누른다.
 async function choose(...labels: string[]) {
@@ -130,9 +247,16 @@ async function choose(...labels: string[]) {
   await flush();
 }
 
+function toRegions() {
+  toWalkers();
+  press('가족');
+  press('네, 바로 찾을게요');
+  press('다음');
+}
+
 test('지역을 공개 API에서 골라 추가하고 삭제한다', async () => {
   const fetchMock = mockRegionFetch();
-  mount(<SignupScreen />);
+  toRegions();
   await choose('마포구', '망원동');
   expect(text()).toContain('망원동');
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
@@ -147,7 +271,7 @@ test('지역을 공개 API에서 골라 추가하고 삭제한다', async () => 
 test('지역 조회에 실패하면 다시 시도할 수 있다', async () => {
   const fetchMock = mockRegionFetch();
   fetchMock.mockRejectedValueOnce(new Error('offline'));
-  mount(<SignupScreen />);
+  toRegions();
   await waitFor(() => expect(text()).toContain('동네를 불러오지 못했어요'));
   await choose('다시 시도');
   await waitFor(() => expect(count('서울특별시')).toBeGreaterThan(0));
@@ -155,7 +279,7 @@ test('지역 조회에 실패하면 다시 시도할 수 있다', async () => {
 
 test('상위 지역을 바꾸면 늦게 온 이전 응답은 버린다', async () => {
   const fetchMock = mockRegionFetch();
-  mount(<SignupScreen />);
+  toRegions();
   await waitFor(() => expect(count('마포구')).toBeGreaterThan(0));
   let resolve!: (response: Response) => void;
   fetchMock.mockReturnValueOnce(
@@ -180,7 +304,7 @@ test('상위 지역을 바꾸면 늦게 온 이전 응답은 버린다', async (
 
 test('세 곳을 고르면 나머지 동네를 누를 수 없고, 하나를 빼면 다시 고를 수 있다', async () => {
   mockRegionFetch();
-  mount(<SignupScreen />);
+  toRegions();
   await choose('마포구', '망원동', '연남동', '합정동');
   expect(text()).toContain('3곳을 모두 골랐어요.');
   tap(screen, '서교동');
@@ -229,23 +353,21 @@ function mockSignupFetch(respond: () => Response | Promise<Response>) {
 const signupCalls = (spy: ReturnType<typeof mockRegionFetch>) =>
   spy.mock.calls.filter(([url]) => String(url).endsWith('/api/auth/signup'));
 
-async function fillForm(profile = '가족', status = '찾는 중') {
-  mount(<SignupScreen />);
-  input('닉네임', '산책 친구');
-  input('이메일', ' MATE@Example.com ');
-  input('비밀번호', 'Pass123!');
-  input('비밀번호 확인', 'Pass123!');
+/** 마지막 단계까지 채운다. */
+async function fillForm(profile = '가족') {
+  toWalkers();
   press(profile);
   if (profile === '개인') press('여성');
-  press(status);
-  if (status === '쉬는 중') return;
+  press('네, 바로 찾을게요');
+  press('다음');
   await choose('마포구', '망원동');
+  press('다음');
   press('요일마다 다르게');
   press('월요일 오전 9시부터 12시');
 }
 
 async function submit() {
-  press('회원가입');
+  press('가입하기');
   await flush();
 }
 
@@ -255,9 +377,12 @@ const passwords = () =>
     .filter((node) => node.props.accessibilityLabel.startsWith('비밀번호'))
     .map((node) => node.props.value);
 
-function pressAlertButton(alert: { mock: { calls: unknown[][] } }) {
-  const buttons = alert.mock.calls[0][2] as { onPress: () => void }[];
-  act(() => buttons[0].onPress());
+/** 첫 단계로 돌아와 비밀번호만 다시 받는다. */
+function expectPasswordAgain() {
+  progress(1);
+  expect(passwords()).toEqual(['', '']);
+  expect(text()).toContain('비밀번호를 다시 입력해 주세요.');
+  expect(text()).toContain('MATE@Example.com');
 }
 
 test.each([
@@ -291,48 +416,27 @@ test.each([
   });
 });
 
-test('지역·시간을 고른 뒤 쉬는 중으로 바꾸면 보내지 않는다', async () => {
-  const fetchMock = mockSignupFetch(created);
-  await fillForm();
-  press('쉬는 중');
-  await submit();
-  const [, init] = signupCalls(fetchMock)[0];
-  const body = JSON.parse(String(init!.body));
-  expect(body.discoveryStatus).toBe('paused');
-  expect(body).not.toHaveProperty('activityRegionIds');
-  expect(body).not.toHaveProperty('availableTimeSlots');
-});
-
-test('지역과 시간이 없거나 입력 규칙에 어긋나면 요청하지 않는다', async () => {
-  const fetchMock = mockSignupFetch(created);
-  mount(<SignupScreen />);
-  input('닉네임', ' 산책');
-  input('비밀번호', 'password');
-  press('회원가입');
-  expect(text()).toContain('띄어쓰기는 가운데에 한 칸씩만 돼요.');
-  expect(text()).toContain('비밀번호 조건을 확인해 주세요.');
-  expect(text()).toContain('동네를 한 곳 이상 골라 주세요.');
-  expect(text()).toContain('산책 시간을 한 칸 이상 골라 주세요.');
-  expect(signupCalls(fetchMock)).toHaveLength(0);
-});
-
 test('가입 중에 다시 눌러도 요청은 한 번이다', async () => {
   const fetchMock = mockSignupFetch(() => new Promise<Response>(() => {}));
   await fillForm();
   const button = () =>
-    screen.root.findAllByProps({ accessibilityLabel: '회원가입' })[0];
+    screen.root.findAll(
+      (node) =>
+        typeof node.props.onPress === 'function' &&
+        String(node.props.accessibilityLabel).startsWith('가입하'),
+    )[0];
   const press1 = button().props.onPress;
   await act(async () => {
     press1();
     press1();
   });
   expect(signupCalls(fetchMock)).toHaveLength(1);
-  expect(button().props.disabled).toBe(true);
-  expect(screen.root.findByType(Spinner).props.label).toBe('제출 중이에요');
+  expect(count('가입하는 중')).toBeGreaterThan(0);
+  press('뒤로');
+  progress(4);
 });
 
 test('가입 중에 화면을 떠나도 성공 응답을 받으면 토큰을 저장해 로그인을 끝낸다', async () => {
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   let resolve!: (response: Response) => void;
   mockSignupFetch(
     () =>
@@ -350,24 +454,23 @@ test('가입 중에 화면을 떠나도 성공 응답을 받으면 토큰을 저
     loginResponse.refreshToken,
     expect.anything(),
   );
-  expect(alert).not.toHaveBeenCalled();
 });
 
 test.each([
   ['EMAIL_ALREADY_EXISTS', '이미 가입된 이메일이에요.'],
   ['NICKNAME_ALREADY_EXISTS', '이미 사용 중인 닉네임이에요.'],
-])('409 %s면 해당 입력에 알리고 비밀번호를 지운다', async (code, message) => {
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  mockSignupFetch(() => problem(409, code));
-  await fillForm();
-  await submit();
-  expect(text()).toContain(message);
-  expect(alert).toHaveBeenCalledWith('회원가입 실패', message);
-  expect(passwords()).toEqual(['', '']);
-});
+])(
+  '409 %s면 첫 단계의 그 칸에 알리고 비밀번호를 다시 받는다',
+  async (code, message) => {
+    mockSignupFetch(() => problem(409, code));
+    await fillForm();
+    await submit();
+    expect(text()).toContain(message);
+    expectPasswordAgain();
+  },
+);
 
-test('400 fieldErrors는 배열 필드 이름도 해당 입력에 연결한다', async () => {
-  jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+test('400 fieldErrors는 배열 필드 이름도 그 단계의 입력에 연결한다', async () => {
   mockSignupFetch(() =>
     problem(400, 'VALIDATION_FAILED', [
       { field: 'activityRegionIds[0]', reason: '없는 지역이에요.' },
@@ -376,7 +479,15 @@ test('400 fieldErrors는 배열 필드 이름도 해당 입력에 연결한다',
   );
   await fillForm();
   await submit();
+  expectPasswordAgain();
+  input('비밀번호', 'Pass123!');
+  input('비밀번호 확인', 'Pass123!');
+  press('다음');
+  press('다음');
+  progress(3);
   expect(text()).toContain('없는 지역이에요.');
+  press('다음');
+  progress(4);
   expect(text()).toContain('시간 오류예요.');
 });
 
@@ -384,22 +495,16 @@ test.each([
   ['응답을 받지 못하면', () => Promise.reject(new Error('offline'))],
   ['201 본문이 이상하면', () => new Response('{}', { status: 201 })],
 ])('%s 결과가 불명확하다고 알리고 다시 보내지 않는다', async (_, respond) => {
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const fetchMock = mockSignupFetch(respond);
   await fillForm();
   await submit();
-  expect(alert).toHaveBeenCalledWith(
-    '가입 결과를 확인하지 못했어요',
-    expect.stringContaining('로그인해서 확인'),
-    expect.anything(),
-  );
+  expect(text()).toContain('가입 결과를 확인하지 못했어요');
   expect(signupCalls(fetchMock)).toHaveLength(1);
-  pressAlertButton(alert);
+  press('로그인하기');
   expect(router.back).toHaveBeenCalledTimes(1);
 });
 
 test('토큰을 저장하지 못하면 계정 생성을 알리고 로그인으로 보낸다', async () => {
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   jest
     .mocked(SecureStore.setItemAsync)
     .mockRejectedValueOnce(new Error('keychain'));
@@ -413,40 +518,19 @@ test('토큰을 저장하지 못하면 계정 생성을 알리고 로그인으�
       body: '{"refreshToken":"fixture-refresh"}',
     }),
   );
-  expect(alert).toHaveBeenCalledWith(
-    '가입 완료',
-    '계정은 만들어졌어요. 로그인해 주세요.',
-    expect.anything(),
-  );
+  expect(text()).toContain('가입했어요. 로그인해 주세요.');
   expect(jest.mocked(Redirect)).not.toHaveBeenCalled();
-  pressAlertButton(alert);
   expect(router.back).toHaveBeenCalledTimes(1);
 });
 
 test.each([
-  ['MALFORMED_REQUEST', undefined],
-  ['VALIDATION_FAILED', []],
-])(
-  '400 %s에 고칠 입력이 없으면 다시 시도를 권하지 않는다',
-  async (code, fieldErrors) => {
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-    mockSignupFetch(() => problem(400, code, fieldErrors));
-    await fillForm();
-    await submit();
-    expect(alert).toHaveBeenCalledWith(
-      '회원가입 실패',
-      '앱 문제로 가입할 수 없어요.',
-    );
-  },
-);
-
-test('서버 오류면 잠시 후 재시도를 안내한다', async () => {
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  mockSignupFetch(() => new Response(null, { status: 503 }));
+  ['고칠 입력이 없는 400이면', () => problem(400, 'MALFORMED_REQUEST')],
+  ['필드가 빈 400이면', () => problem(400, 'VALIDATION_FAILED', [])],
+  ['서버 오류면', () => new Response(null, { status: 503 })],
+])('%s 짧게 알리고 비밀번호를 다시 받는다', async (_, respond) => {
+  mockSignupFetch(respond);
   await fillForm();
   await submit();
-  expect(alert).toHaveBeenCalledWith(
-    '회원가입 실패',
-    '가입하지 못했어요. 잠시 후 다시 시도해 주세요.',
-  );
+  expect(text()).toContain('가입하지 못했어요. 다시 눌러 주세요.');
+  expectPasswordAgain();
 });

@@ -150,7 +150,7 @@ test('성별이 없는 계정은 개인으로 바꿀 때만 성별을 고르고 
   expect(text()).not.toContain('성별');
 
   press('개인');
-  expect(text()).toContain('한 번 설정한 성별은 바꿀 수 없어요.');
+  expect(text()).toContain('나중에 바꿀 수 없어요.');
   await act(async () => press('저장'));
   expect(text()).toContain('성별을 골라 주세요.');
   expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -183,7 +183,7 @@ test('저장된 성별은 활성으로 보이고 반대 성별은 비활성이�
     checked: false,
     disabled: true,
   });
-  expect(text()).not.toContain('한 번 설정한 성별은 바꿀 수 없어요.');
+  expect(text()).not.toContain('나중에 바꿀 수 없어요.');
 
   fetchMock.mockResolvedValueOnce(json(edited({})));
   await act(async () => press('저장'));
@@ -193,7 +193,7 @@ test('저장된 성별은 활성으로 보이고 반대 성별은 비활성이�
 test('커플로 바꾸면 성별 없이 보내고 저장된 성별은 서버가 보존한다', async () => {
   const { fetchMock } = await openEdit();
   press('커플');
-  expect(text()).not.toContain('한 번 설정한 성별은 바꿀 수 없어요.');
+  expect(text()).not.toContain('나중에 바꿀 수 없어요.');
 
   fetchMock.mockResolvedValueOnce(
     json(edited({ profileType: 'couple', gender: 'female' })),
@@ -205,7 +205,7 @@ test('커플로 바꾸면 성별 없이 보내고 저장된 성별은 서버가 
 
 test('쉬는 중으로 저장하면 지역·시간을 보내지 않고 선택기만 숨긴다', async () => {
   const { fetchMock } = await openEdit();
-  press('쉬는 중');
+  press('나중에 찾을게요');
   expect(text()).not.toContain('모두 지우기');
 
   fetchMock.mockResolvedValueOnce(json(edited({ discoveryStatus: 'paused' })));
@@ -218,8 +218,8 @@ test('쉬는 중으로 저장하면 지역·시간을 보내지 않고 선택기
 
 test('쉬는 중으로 바꿨다가 찾는 중으로 돌리면 지역·시간이 그대로 보인다', async () => {
   await openEdit();
-  press('쉬는 중');
-  press('찾는 중');
+  press('나중에 찾을게요');
+  press('네, 바로 찾을게요');
   expect(text()).toContain('연남동');
   expect(text()).toContain('요일마다 다르게 고른 1칸이 더 있어요.');
 });
