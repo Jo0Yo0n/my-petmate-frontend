@@ -1,4 +1,4 @@
-import { Easing } from 'react-native-reanimated';
+import { Easing, ReduceMotion } from 'react-native-reanimated';
 import { motion } from './theme';
 
 /**
@@ -12,7 +12,9 @@ export function springOf(response: number) {
 
 export const quick = springOf(motion.quick);
 export const move = springOf(motion.move);
+/** 동작 줄이기를 켜도 서서히 나타나고 사라지는 것은 남긴다. */
 export const fade = {
   duration: motion.fade,
   easing: Easing.out(Easing.quad),
+  reduceMotion: ReduceMotion.Never,
 };

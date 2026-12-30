@@ -22,3 +22,12 @@ export function render(element: React.ReactElement) {
   });
   return screen;
 }
+
+/** 읽어 줄 이름이 없는 곳(창과 시트의 바깥)을 누른다. */
+export function pressTestId(screen: ReactTestRenderer, testID: string) {
+  const host = screen.root.findAll(
+    (node) => typeof node.type === 'string' && node.props.testID === testID,
+  )[0];
+  if (!host) throw new Error(`화면에 없음: ${testID}`);
+  act(() => host.props.onClick({ nativeEvent: {} }));
+}
