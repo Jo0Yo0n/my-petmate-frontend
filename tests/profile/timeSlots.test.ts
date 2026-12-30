@@ -7,6 +7,7 @@ import {
   partialCellCount,
   periodsOf,
   walkTimeLines,
+  walkTimeSummary,
   type TimeSlot,
 } from '@/domain/guardian/timeSlots';
 
@@ -76,4 +77,23 @@ test('불규칙한 세 요일은 그대로 쓰고 네 요일부터 날수로 줄
   expect(lines(weekday)).toEqual([
     { period: 'evening', text: '평일 저녁', shortened: false },
   ]);
+});
+
+test('수정 화면의 한 줄에는 두 시간대까지 그대로, 셋부터는 날수로 쓴다', () => {
+  const at = (
+    dayOfWeek: 'mon' | 'sat',
+    startTime: string,
+    endTime: string,
+  ) => ({
+    dayOfWeek,
+    startTime,
+    endTime,
+  });
+  expect(walkTimeSummary([])).toBe('');
+  expect(
+    walkTimeSummary([at('mon', '06:00', '09:00'), at('sat', '18:00', '21:00')]),
+  ).toBe('월요일 아침 / 토요일 저녁');
+  expect(
+    walkTimeSummary([at('mon', '06:00', '18:00'), at('sat', '18:00', '21:00')]),
+  ).toBe('일주일에 2일');
 });

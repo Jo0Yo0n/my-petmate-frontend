@@ -1,183 +1,118 @@
-import { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Stack } from 'expo-router';
+import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Guardian } from '@/api/guardians';
-import { DesignIcon } from '@/components/DesignIcon';
 import { Button } from '@/components/Button';
-import { SectionHeader } from '@/components/SectionHeader';
-import { SelectField } from '@/components/SelectField';
-import { Spinner } from '@/components/Spinner';
-import { TextField } from '@/components/TextField';
-import { regionName } from '@/domain/guardian/regionName';
-import { useProfileEdit } from '../useProfileEdit';
-import { DiscoveryStatusField } from './DiscoveryStatusField';
-import { GenderField } from './GenderField';
-import { ProfileTypeField } from './ProfileTypeField';
+import { AlertDialog, ConfirmDialog } from '@/components/Dialog';
+import { FixedFooter } from '@/components/FixedFooter';
+import { FormScroll } from '@/components/FormScroll';
+import { StepPager } from '@/components/StepPager';
+import { TitleHeader } from '@/components/TitleHeader';
+import { colors, space } from '@/lib/theme';
+import { useProfileEdit, type EditPart } from '../useProfileEdit';
+import { ProfileEditFields } from './ProfileEditFields';
 import { RegionPicker } from './region-picker/RegionPicker';
 import { WalkTimePicker } from './WalkTimePicker';
 
+const parts: EditPart[] = ['form', 'regions', 'slots'];
+
 /** 내 정보 수정 폼. 서버 값을 받은 뒤에만 그린다. */
-export function ProfileEditForm({ guardian }: { guardian: Guardian }) {
-  const { form, update, errors, savedGender, submit, leave, isSubmitting } =
-    useProfileEdit(guardian);
-  const [picking, setPicking] = useState(false);
-  const individual = form.profileType === 'individual';
-  const searching = form.discoveryStatus === 'searching';
+export function ProfileEditForm({
+  guardian,
+  startSearching,
+}: {
+  guardian: Guardian;
+  startSearching: boolean;
+}) {
+  const edit = useProfileEdit(guardian, startSearching);
+  const { form, update, part, isSubmitting } = edit;
+  const { activity } = form;
+  const isForm = part === 'form';
+
+  function renderPart(shown: EditPart) {
+    if (shown === 'form')
+      return (
+        <FormScroll attempt={edit.attempt}>
+          <ProfileEditFields {...edit} />
+        </FormScroll>
+      );
+    if (shown === 'regions')
+      return (
+        <FormScroll title="어느 동네에서 산책하나요?" attempt={0}>
+          <RegionPicker
+            value={activity.regions}
+            onChange={(regions) =>
+              update({ activity: { ...activity, regions } })
+            }
+          />
+        </FormScroll>
+      );
+    return (
+      <FormScroll title="언제 산책하나요?" attempt={0}>
+        <WalkTimePicker
+          value={activity.slots}
+          onChange={(slots) => update({ activity: { ...activity, slots } })}
+        />
+      </FormScroll>
+    );
+  }
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+      <Stack.Screen options={{ gestureEnabled: edit.canSwipeBack }} />
+      <TitleHeader
+        title={isForm ? '내 정보 수정' : undefined}
+        onBack={edit.back}
+      />
       <KeyboardAvoidingView
         style={styles.screen}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="뒤로가기"
-            onPress={leave}
-            disabled={isSubmitting}
-            style={styles.back}
-          >
-            <DesignIcon name="arrow-left" size={20} color="#6C6457" />
-            <Text style={styles.backText}>뒤로가기</Text>
-          </Pressable>
-          <Text accessibilityRole="header" style={styles.title}>
-            내 정보 수정
-          </Text>
-          <TextField
-            label="닉네임"
-            value={form.nickname}
-            onChangeText={(nickname) => update({ nickname })}
-            maxLength={20}
-            autoComplete="nickname"
-            placeholder="닉네임을 입력해 주세요"
-            error={errors.nickname}
-          />
-          <SectionHeader
-            number="01"
-            title="보호자 유형"
-            description="현재 보호자 유형을 선택해 주세요."
-          />
-          <ProfileTypeField
-            value={form.profileType}
-            onChange={(profileType) => update({ profileType })}
-            error={errors.profileType}
-          />
-          {individual ? (
-            <GenderField
-              value={form.chosenGender}
-              onChange={(chosenGender) => update({ chosenGender })}
-              error={errors.gender}
-              saved={savedGender}
-            />
-          ) : null}
-          <SectionHeader
-            number="02"
-            title="메이트 찾기 상태"
-            description="언제든 다시 바꿀 수 있어요."
-          />
-          <DiscoveryStatusField
-            value={form.discoveryStatus}
-            onChange={(discoveryStatus) => update({ discoveryStatus })}
-            error={errors.discoveryStatus}
-          />
-          {searching && (
-            <>
-              <SectionHeader
-                number="03"
-                title="활동 지역과 시간"
-                description="자주 걷는 동네와 편한 시간으로 산책 친구를 찾아요."
-              />
-              <SelectField
-                label="동네"
-                value={form.activity.regions
-                  .map((region) => regionName(region, form.activity.regions))
-                  .join(', ')}
-                placeholder="골라 주세요"
-                error={errors.regions}
-                onPress={() => setPicking(!picking)}
-              />
-              {picking ? (
-                <RegionPicker
-                  value={form.activity.regions}
-                  onChange={(regions) =>
-                    update({ activity: { ...form.activity, regions } })
-                  }
+        <StepPager step={parts.indexOf(part)}>
+          {(shown) => renderPart(parts[shown])}
+        </StepPager>
+        <FixedFooter>
+          {isForm ? (
+            <View style={styles.buttons}>
+              <View style={styles.cancel}>
+                <Button
+                  label="취소"
+                  kind="secondary"
+                  disabled={isSubmitting}
+                  onPress={edit.back}
                 />
-              ) : null}
-              <WalkTimePicker
-                value={form.activity.slots}
-                onChange={(slots) =>
-                  update({ activity: { ...form.activity, slots } })
-                }
-                error={errors.slots}
-              />
-            </>
-          )}
-          <View style={styles.actions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="취소"
-              onPress={leave}
-              disabled={isSubmitting}
-              style={[styles.cancel, isSubmitting && styles.cancelDisabled]}
-            >
-              <Text style={styles.cancelText}>취소</Text>
-            </Pressable>
-            <View style={styles.save}>
-              <Button label="저장" onPress={submit} disabled={isSubmitting} />
+              </View>
+              <View style={styles.save}>
+                <Button
+                  label="저장"
+                  busyLabel={isSubmitting ? '저장하는 중' : undefined}
+                  onPress={edit.submit}
+                />
+              </View>
             </View>
-          </View>
-        </ScrollView>
+          ) : (
+            <Button label="완료" onPress={edit.back} />
+          )}
+        </FixedFooter>
       </KeyboardAvoidingView>
-      {isSubmitting ? <Spinner label="저장 중이에요" /> : null}
+      <ConfirmDialog
+        {...edit.leaveDialog}
+        title="저장하지 않고 나갈까요?"
+        text="고친 내용이 사라져요."
+        confirmLabel="나가기"
+      />
+      <AlertDialog
+        {...edit.conflictDialog}
+        title="성별이 이미 저장되어 있어요"
+        label="확인"
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#FAF8F2' },
-  content: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 32 },
-  back: {
-    minHeight: 44,
-    flexDirection: 'row',
-    gap: 7,
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  backText: { color: '#6C6457', fontSize: 13 },
-  title: {
-    color: '#332E24',
-    fontSize: 30,
-    lineHeight: 38.4,
-    fontWeight: '700',
-    letterSpacing: -1,
-    marginBottom: 12,
-  },
-  actions: { flexDirection: 'row', gap: 12, marginTop: 24 },
-  cancel: {
-    flex: 1,
-    minHeight: 44,
-    marginTop: 2,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#D9D2C3',
-    backgroundColor: '#FFFDF8',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cancelDisabled: { opacity: 0.5 },
-  cancelText: { color: '#332E24', fontSize: 14, fontWeight: '600' },
-  save: { flex: 1 },
+  screen: { flex: 1, backgroundColor: colors.background },
+  buttons: { flexDirection: 'row', gap: space.s },
+  cancel: { flex: 1 },
+  save: { flex: 2 },
 });

@@ -111,12 +111,30 @@ export function dayText(days: readonly number[]) {
     : days.map((day) => DAY_NAMES[day]).join(', ');
 }
 
+/** 그 시간대를 고른 요일 */
+function daysAt(slots: TimeSlot[], period: Period) {
+  return DAY_NAMES.map((_, day) => day).filter((day) =>
+    periodsOf(slots, day).includes(period),
+  );
+}
+
+/** 한 줄로 줄여 쓴다. 두 시간대까지는 그대로, 셋부터는 날수로 쓴다. */
+export function walkTimeSummary(slots: TimeSlot[]) {
+  const picked = PERIODS.map(({ key, name }) => ({
+    name,
+    days: daysAt(slots, key),
+  })).filter(({ days }) => days.length > 0);
+  if (picked.length < 3)
+    return picked
+      .map(({ name, days }) => `${dayText(days)} ${name}`)
+      .join(' / ');
+  return `일주일에 ${new Set(picked.flatMap(({ days }) => days)).size}일`;
+}
+
 /** 시간대마다 한 줄로 쓴다. 불규칙한 요일이 넷 이상이면 날수로 줄인다. */
 export function walkTimeLines(slots: TimeSlot[]) {
   return PERIODS.map(({ key, name }) => {
-    const days = DAY_NAMES.map((_, day) => day).filter((day) =>
-      periodsOf(slots, day).includes(key),
-    );
+    const days = daysAt(slots, key);
     const full = dayText(days);
     const shortened = days.length > 3 && full.includes(',');
     return {

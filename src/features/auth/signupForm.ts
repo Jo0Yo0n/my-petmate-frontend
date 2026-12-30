@@ -64,21 +64,6 @@ export function lastStep(form: SignupForm): SignupStep {
   return form.discoveryStatus === 'paused' ? 2 : 4;
 }
 
-/** 칸을 고치면 그 칸의 오류를 지울 때 쓴다. */
-export function errorsAfter(
-  errors: SignupErrors,
-  patch: Partial<SignupForm>,
-): SignupErrors {
-  const next = { ...errors };
-  for (const field of Object.keys(patch) as (keyof SignupForm)[]) {
-    if (field !== 'activity') delete next[field];
-  }
-  if (patch.profileType) delete next.gender;
-  if (patch.activity?.regions) delete next.regions;
-  if (patch.activity?.slots) delete next.slots;
-  return next;
-}
-
 /**
  * 가입 요청을 만든다. 필수값이 비었으면 undefined다. (검사를 먼저 통과해야 한다)
  * 쉬는 중이면 화면에 없는 지역·시간을 보내지 않는다. 서버는 생략을 허용한다.

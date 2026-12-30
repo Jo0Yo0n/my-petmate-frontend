@@ -1,5 +1,5 @@
 import { Redirect, router, Stack, useIsFocused } from 'expo-router';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/Button';
 import { AlertDialog } from '@/components/Dialog';
@@ -15,7 +15,7 @@ import { GenderField } from '@/features/guardian/components/GenderField';
 import { ProfileTypeField } from '@/features/guardian/components/ProfileTypeField';
 import { RegionPicker } from '@/features/guardian/components/region-picker/RegionPicker';
 import { WalkTimePicker } from '@/features/guardian/components/WalkTimePicker';
-import { colors, type } from '@/lib/theme';
+import { colors } from '@/lib/theme';
 import { selectIsAuthenticated, useSession } from '@/session/SessionProvider';
 
 const titles = [
@@ -68,10 +68,10 @@ export default function SignupScreen() {
       >
         <StepPager step={step}>
           {(shown) => (
-            <FormScroll attempt={shown === step ? signup.attempt : 0}>
-              <Text accessibilityRole="header" style={styles.title}>
-                {titles[shown - 1]}
-              </Text>
+            <FormScroll
+              title={titles[shown - 1]}
+              attempt={shown === step ? signup.attempt : 0}
+            >
               {fields[shown - 1]}
             </FormScroll>
           )}
@@ -139,5 +139,4 @@ function WalkerFields({ form, update, errors }: WalkerFieldsProps) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  title: { ...type.title, color: colors.text },
 });

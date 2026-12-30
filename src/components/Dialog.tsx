@@ -117,7 +117,8 @@ type ConfirmDialogProps = {
   busy?: boolean;
   error?: string;
   onConfirm: () => void;
-  onCancel: () => void;
+  /** 없으면 취소할 수 없는 창이다. 취소 버튼을 두지 않고 바깥을 눌러도 닫히지 않는다. */
+  onCancel?: () => void;
 };
 
 /** 예·아니요만 묻는 창. 바깥을 누르면 취소한 것과 같다. */
@@ -141,20 +142,23 @@ export function ConfirmDialog({
       title={title}
       text={text}
       error={busy ? undefined : error}
+      shakes={!onCancel}
       onOutside={() => {
-        if (!busy) onCancel();
+        if (!busy) onCancel?.();
       }}
     >
       <View style={stacked ? styles.stack : styles.row}>
-        <View style={stacked ? null : styles.half}>
-          <Button
-            label="취소"
-            kind="secondary"
-            on="surface"
-            disabled={busy}
-            onPress={onCancel}
-          />
-        </View>
+        {onCancel ? (
+          <View style={stacked ? null : styles.half}>
+            <Button
+              label="취소"
+              kind="secondary"
+              on="surface"
+              disabled={busy}
+              onPress={onCancel}
+            />
+          </View>
+        ) : null}
         <View style={stacked ? null : styles.half}>
           <Button
             label={confirmLabel}

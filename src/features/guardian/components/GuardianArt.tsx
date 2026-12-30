@@ -26,7 +26,8 @@ export function GuardianArt({
       source={arts[name]}
       accessible={false}
       resizeMode="contain"
-      style={{ width, maxWidth: '100%', aspectRatio: RATIO }}
+      // 높이를 정하지 않으면 파일의 원래 높이가 남는다.
+      style={{ width, height: width / RATIO }}
     />
   );
 }

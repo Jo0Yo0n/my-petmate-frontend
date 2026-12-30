@@ -7,8 +7,8 @@ import {
   useRef,
   type ReactNode,
 } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { space } from '@/lib/theme';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { colors, space, type } from '@/lib/theme';
 
 type Marks = {
   place: (id: string, top: number) => void;
@@ -18,14 +18,18 @@ const FormContext = createContext<Marks>({ place: () => {}, mark: () => {} });
 
 /** 칸을 모아 두는 화면. attempt가 늘면 잘못된 첫 번째 칸으로 움직인다. */
 export function FormScroll({
+  title,
   attempt,
   children,
 }: {
+  /** 위쪽 줄에 제목이 있으면 비운다. */
+  title?: string;
   /** 다음이나 저장을 눌렀지만 넘어가지 못한 횟수 */
   attempt: number;
   children: ReactNode;
 }) {
   const scrollRef = useRef<ScrollView>(null);
+  const fieldsTop = useRef(0);
   const tops = useRef(new Map<string, number>());
   const invalid = useRef(new Set<string>());
   const marks = useMemo<Marks>(
@@ -44,7 +48,9 @@ export function FormScroll({
     const first = Math.min(
       ...[...invalid.current].map((id) => tops.current.get(id) ?? 0),
     );
-    scrollRef.current?.scrollTo({ y: Math.max(0, first - space.l) });
+    scrollRef.current?.scrollTo({
+      y: Math.max(0, fieldsTop.current + first - space.l),
+    });
   }, [attempt]);
 
   return (
@@ -57,7 +63,19 @@ export function FormScroll({
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
-        {children}
+        {title ? (
+          <Text accessibilityRole="header" style={styles.title}>
+            {title}
+          </Text>
+        ) : null}
+        <View
+          onLayout={(event) => {
+            fieldsTop.current = event.nativeEvent.layout.y;
+          }}
+          style={styles.fields}
+        >
+          {children}
+        </View>
       </ScrollView>
     </FormContext.Provider>
   );
@@ -85,8 +103,9 @@ export function FormField({
 }
 
 const styles = StyleSheet.create({
+  title: { ...type.title, color: colors.text, marginBottom: space.l },
+  fields: { gap: space.xl },
   content: {
-    gap: space.xl,
     paddingTop: space.s,
     paddingHorizontal: space.l,
     paddingBottom: space.xl,

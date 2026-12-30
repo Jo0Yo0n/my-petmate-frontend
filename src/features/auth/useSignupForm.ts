@@ -2,13 +2,13 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Keyboard } from 'react-native';
 import { useToast } from '@/components/Toast';
+import { errorsAfter } from '@/domain/guardian/formErrors';
 import { toFormErrors } from '@/domain/guardian/fieldErrors';
 import { hasErrors } from '@/domain/guardian/validation';
 import { PASSWORD_MISMATCH } from './credentials';
 import type { SignupOutcome } from './signup';
 import {
   emptySignupForm,
-  errorsAfter,
   lastStep,
   stepErrors,
   toSignupRequest,
@@ -40,7 +40,7 @@ export function useSignupForm() {
 
   function update(patch: Partial<SignupForm>) {
     setForm((current) => ({ ...current, ...patch }));
-    setErrors((current) => errorsAfter(current, patch));
+    setErrors((current) => errorsAfter(current, patch, form.activity));
   }
 
   /** 비밀번호는 요청이 끝나면 지우므로 어떤 실패든 첫 단계에서 다시 받는다. */
