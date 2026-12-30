@@ -1,16 +1,17 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { StrictMode, type ReactElement } from 'react';
-import { Alert, Text } from 'react-native';
+import { AccessibilityInfo, Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import LoginScreen from '@/app/login';
 import { RestoreGate } from '@/features/auth/components/RestoreGate';
 import { useGuardianQuery } from '@/features/guardian/useGuardianQuery';
 import { TestSessionProvider } from '../TestProviders';
 import { SpinnerProvider } from '@/components/Spinner';
+import { ToastProvider } from '@/components/Toast';
 
 jest.mock('expo-router', () => ({
-  Redirect: jest.fn(() => null),
+  useIsFocused: () => true,
   router: { push: jest.fn() },
 }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -86,19 +87,24 @@ function ChildProbe() {
 }
 
 let screen: ReactTestRenderer;
+function tree(child: ReactElement, strict: boolean) {
+  const app = (
+    <TestSessionProvider>
+      <SpinnerProvider>
+        <ToastProvider>
+          <RestoreGate>{child}</RestoreGate>
+        </ToastProvider>
+      </SpinnerProvider>
+    </TestSessionProvider>
+  );
+  return strict ? <StrictMode>{app}</StrictMode> : app;
+}
 async function startApp(
   child: ReactElement = <ChildProbe />,
   { strict = false } = {},
 ) {
-  const tree = (
-    <TestSessionProvider>
-      <SpinnerProvider>
-        <RestoreGate>{child}</RestoreGate>
-      </SpinnerProvider>
-    </TestSessionProvider>
-  );
   await act(async () => {
-    screen = create(strict ? <StrictMode>{tree}</StrictMode> : tree);
+    screen = create(tree(child, strict));
   });
 }
 const text = () => JSON.stringify(screen.toJSON());
@@ -128,7 +134,9 @@ beforeEach(() => {
   jest.mocked(SecureStore.getItemAsync).mockResolvedValue('fixture-stored');
   jest.mocked(SecureStore.setItemAsync).mockResolvedValue();
   jest.mocked(SecureStore.deleteItemAsync).mockResolvedValue();
-  jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  jest
+    .spyOn(AccessibilityInfo, 'announceForAccessibility')
+    .mockImplementation(() => {});
 });
 const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
 afterEach(() => {
@@ -297,50 +305,49 @@ test('로그인 화면으로를 누르면 자식 화면으로 넘어가고 저�
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
-test.each([
-  ['refresh', 401, 'AUTH_REFRESH_INVALID', '세션이 종료됐어요.'],
-  ['refresh', 403, 'ACCOUNT_RESTRICTED', '이용이 제한된 계정이에요.'],
-  ['내 정보', 403, 'ACCOUNT_WITHDRAWN', '탈퇴한 계정이에요.'],
-])(
-  '%s가 %i %s이면 로그인 화면에 거부 사유를 한 번만 알린다',
-  async (step, status, code, message) => {
-    mockFetch(
-      ...(step === 'refresh'
-        ? [problem(status, code)]
-        : [ok(tokens), problem(status, code)]),
-    );
-    await startApp(<LoginScreen />);
+// 로그인 화면이 띄운 짧은 알림. 띄울 때마다 한 번씩 읽어 준다.
+const announced = () =>
+  jest
+    .mocked(AccessibilityInfo.announceForAccessibility)
+    .mock.calls.map(([message]) => message);
 
-    expect(Alert.alert).toHaveBeenCalledTimes(1);
-    expect(jest.mocked(Alert.alert).mock.calls[0][1]).toContain(message);
+test.each([false, true])(
+  '저장된 로그인이 거부되면 로그인 화면에서 한 번만 짧게 알린다 (StrictMode %s)',
+  async (strict) => {
+    mockFetch(problem(401, 'AUTH_REFRESH_INVALID'));
+    await startApp(<LoginScreen />, { strict });
+    expect(announced()).toEqual(['다시 로그인해 주세요']);
 
     // 로그인 화면을 다시 열어도 같은 안내가 다시 뜨지 않는다.
-    await act(async () => {
-      screen.update(
-        <TestSessionProvider>
-          <SpinnerProvider>
-            <RestoreGate>
-              <LoginScreen key="again" />
-            </RestoreGate>
-          </SpinnerProvider>
-        </TestSessionProvider>,
-      );
-    });
-    expect(Alert.alert).toHaveBeenCalledTimes(1);
+    await act(async () =>
+      screen.update(tree(<LoginScreen key="again" />, strict)),
+    );
+    expect(announced()).toHaveLength(1);
   },
 );
 
-test('StrictMode에서도 거부 사유는 한 번만 알린다', async () => {
-  mockFetch(problem(401, 'AUTH_REFRESH_INVALID'));
-  await startApp(<LoginScreen />, { strict: true });
+test.each([
+  ['refresh', 'ACCOUNT_RESTRICTED', '이용이 정지된 계정이라'],
+  ['내 정보', 'ACCOUNT_WITHDRAWN', '탈퇴한 계정이라'],
+])(
+  '%s가 %s이면 로그인 화면에 이유를 쓰고 짧은 알림은 띄우지 않는다',
+  async (step, code, message) => {
+    mockFetch(
+      ...(step === 'refresh'
+        ? [problem(403, code)]
+        : [ok(tokens), problem(403, code)]),
+    );
+    await startApp(<LoginScreen />);
 
-  expect(Alert.alert).toHaveBeenCalledTimes(1);
-});
+    expect(text()).toContain(message);
+    expect(announced()).toEqual([]);
+  },
+);
 
 test('정상 복원으로 끝나면 로그인 화면에 안내를 띄우지 않는다', async () => {
   jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
   mockFetch();
   await startApp(<LoginScreen />);
 
-  expect(Alert.alert).not.toHaveBeenCalled();
+  expect(announced()).toEqual([]);
 });

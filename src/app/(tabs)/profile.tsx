@@ -1,4 +1,4 @@
-import { Redirect, router } from 'expo-router';
+import { router } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ConfirmDialog } from '@/components/Dialog';
@@ -13,18 +13,14 @@ import { GuardianDetails } from '@/features/guardian/components/GuardianDetails'
 import { useGuardianQuery } from '@/features/guardian/useGuardianQuery';
 import { useWithdraw } from '@/features/guardian/useWithdraw';
 import { colors, size, space, type } from '@/lib/theme';
-import { selectIsAuthenticated, useSession } from '@/session/SessionProvider';
 
 export default function ProfileScreen() {
-  const isAuthenticated = useSession(selectIsAuthenticated);
   const { data: guardian, isError, isFetching, refetch } = useGuardianQuery();
   const logout = useLogout();
   const withdraw = useWithdraw();
   // 다시 시도하는 동안에는 실패를 숨긴다.
   const isFailed = isError && !isFetching;
   const retry = () => void refetch();
-
-  if (!isAuthenticated) return <Redirect href="/login" />;
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>

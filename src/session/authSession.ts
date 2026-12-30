@@ -3,6 +3,7 @@ import { isTokens, type Session, type Tokens } from '@/api/auth';
 import { apiRequest, type ApiResult } from '@/api/client';
 import type { Guardian } from '@/api/guardians';
 import { RequestError } from '@/api/requestError';
+import type { SessionNotice } from './notices';
 import { deleteRefreshToken, writeRefreshToken } from './tokenStore';
 
 export type { Session, Tokens } from '@/api/auth';
@@ -62,7 +63,7 @@ export type RestoreStep =
 export type RestoreState =
   | { status: 'restoring' }
   | { status: 'retryNeeded'; resumeAt: RestoreStep }
-  | { status: 'done'; message?: string };
+  | { status: 'done'; notice?: SessionNotice };
 
 /** 세션 저장소의 상태. 기기에 저장하지 않는다. 보호자 정보는 Query 캐시가 가진다. */
 export type SessionState = {
@@ -123,10 +124,10 @@ export function createAuthSession({
     store.setState({ endedBy: undefined });
   }
 
-  /** 로그인 화면이 세션 종료 안내를 보여 준 뒤 부른다. 복원 실패 안내와 종료 사유를 지운다. */
+  /** 세션이 끝난 이유를 알린 뒤 부른다. 복원 실패 안내와 종료 사유를 지운다. */
   function clearNotice() {
     const { restore } = store.getState();
-    if (restore.status === 'done' && restore.message) {
+    if (restore.status === 'done' && restore.notice) {
       store.setState({ restore: { status: 'done' } });
     }
     clearEndedBy();

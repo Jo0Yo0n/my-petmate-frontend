@@ -11,7 +11,7 @@ import { guardianKeys, type Guardian } from '@/api/guardians';
 import type { components } from '@/api/openapi';
 import { RequestError } from '@/api/requestError';
 import { createQueryClient } from '@/lib/queryClient';
-import ProfileScreen from '@/app/profile';
+import ProfileScreen from '@/app/(tabs)/profile';
 import {
   createAuthSession,
   dataOrThrow,
@@ -38,7 +38,7 @@ jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(),
   deleteItemAsync: jest.fn(),
 }));
-jest.mock('expo-router', () => ({ Redirect: jest.fn(() => null) }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true }));
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: require('react-native').View,
 }));
@@ -395,9 +395,9 @@ test('내 정보 조회가 만료되면 갱신한 토큰으로 다시 조회해 
 });
 
 test.each([
-  [401, 'AUTH_REFRESH_INVALID', '세션이 종료됐어요. 다시 로그인해 주세요.'],
-  [403, 'ACCOUNT_RESTRICTED', '이용이 제한된 계정이에요.'],
-  [403, 'ACCOUNT_WITHDRAWN', '탈퇴한 계정이에요.'],
+  [401, 'AUTH_REFRESH_INVALID', 'relogin'],
+  [403, 'ACCOUNT_RESTRICTED', 'restricted'],
+  [403, 'ACCOUNT_WITHDRAWN', 'withdrawn'],
 ])(
   '내 정보 조회 중 갱신이 %i %s로 거부되면 세션을 끝내고 로그인 안내를 남긴다',
   async (status, code, message) => {
@@ -431,9 +431,7 @@ test('보호 요청이 AUTH_TOKEN_INVALID로 세션을 끝내면 로그인 안�
   );
 
   expect(session.guardian).toBeNull();
-  expect(session.sessionNotice).toBe(
-    '세션이 종료됐어요. 다시 로그인해 주세요.',
-  );
+  expect(session.sessionNotice).toBe('relogin');
   act(() => appAuth.clearNotice());
   expect(session.sessionNotice).toBeUndefined();
 });
@@ -450,9 +448,8 @@ test('직접 로그아웃하면 로그인 안내를 남기지 않는다', async 
 
 // 6b: 갱신 실패 종류별 처리. 실제 인증 코드에 fetch·SecureStore만 제어한다.
 const serverError = () => problem(500, 'INTERNAL_SERVER_ERROR');
-const sessionEndedNotice = '세션이 종료됐어요. 다시 로그인해 주세요.';
-const storeFailureNotice =
-  '로그인 정보를 기기에 저장하지 못했어요. 다시 로그인해 주세요.';
+const sessionEndedNotice = 'relogin';
+const storeFailureNotice = 'relogin';
 
 test.each([
   ['통신 실패', 'network-error' as const, { kind: 'network-error' }],
@@ -687,11 +684,11 @@ test('내 정보 조회 중 새 refresh 저장이 실패하면 세션을 끝내�
 // 보호 요청이 직접 받거나(me) 갱신이 받은(refresh) 세션 종료 응답
 test.each([
   ['me', 401, 'AUTH_TOKEN_INVALID', sessionEndedNotice],
-  ['me', 403, 'ACCOUNT_RESTRICTED', '이용이 제한된 계정이에요.'],
-  ['me', 403, 'ACCOUNT_WITHDRAWN', '탈퇴한 계정이에요.'],
+  ['me', 403, 'ACCOUNT_RESTRICTED', 'restricted'],
+  ['me', 403, 'ACCOUNT_WITHDRAWN', 'withdrawn'],
   ['refresh', 401, 'AUTH_REFRESH_INVALID', sessionEndedNotice],
-  ['refresh', 403, 'ACCOUNT_RESTRICTED', '이용이 제한된 계정이에요.'],
-  ['refresh', 403, 'ACCOUNT_WITHDRAWN', '탈퇴한 계정이에요.'],
+  ['refresh', 403, 'ACCOUNT_RESTRICTED', 'restricted'],
+  ['refresh', 403, 'ACCOUNT_WITHDRAWN', 'withdrawn'],
 ])(
   '%s가 %i %s를 받으면 기기 토큰을 지우고 상태를 안내한다',
   async (route, status, code, notice) => {
@@ -718,8 +715,8 @@ test.each([
   ['새 refresh 저장 실패', storeFailureNotice],
   ['401 AUTH_REFRESH_INVALID', sessionEndedNotice],
   ['401 AUTH_TOKEN_INVALID', sessionEndedNotice],
-  ['403 ACCOUNT_RESTRICTED', '이용이 제한된 계정이에요.'],
-  ['403 ACCOUNT_WITHDRAWN', '탈퇴한 계정이에요.'],
+  ['403 ACCOUNT_RESTRICTED', 'restricted'],
+  ['403 ACCOUNT_WITHDRAWN', 'withdrawn'],
 ])('%s 뒤 기기 토큰 삭제가 실패해도 세션은 끝난다', async (cause, notice) => {
   await signInProfile();
   jest.mocked(SecureStore.deleteItemAsync).mockRejectedValue(new Error());

@@ -3,5 +3,5 @@ import { selectIsAuthenticated, useSession } from '@/session/SessionProvider';
 
 export default function Index() {
   const isAuthenticated = useSession(selectIsAuthenticated);
-  return <Redirect href={isAuthenticated ? '/profile' : '/login'} />;
+  return <Redirect href={isAuthenticated ? '/recommend' : '/login'} />;
 }

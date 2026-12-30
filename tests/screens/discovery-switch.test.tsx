@@ -1,7 +1,7 @@
 import { expect, jest, test } from '@jest/globals';
 import { router } from 'expo-router';
 import { act } from 'react-test-renderer';
-import ProfileScreen from '@/app/profile';
+import ProfileScreen from '@/app/(tabs)/profile';
 import { ToastProvider } from '@/components/Toast';
 import { TestSessionProvider } from '../TestProviders';
 import { SpinnerProvider } from '@/components/Spinner';
@@ -17,7 +17,7 @@ import {
 import { tap } from '../components/touch';
 
 jest.mock('expo-router', () => ({
-  Redirect: jest.fn(() => null),
+  useIsFocused: () => true,
   router: {
     push: jest.fn(),
     back: jest.fn(),

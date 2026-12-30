@@ -1,4 +1,4 @@
-import { Redirect, router, Stack, useIsFocused } from 'expo-router';
+import { router, Stack, useIsFocused } from 'expo-router';
 import { KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/Button';
@@ -16,7 +16,6 @@ import { ProfileTypeField } from '@/features/guardian/components/ProfileTypeFiel
 import { RegionPicker } from '@/features/guardian/components/region-picker/RegionPicker';
 import { WalkTimePicker } from '@/features/guardian/components/WalkTimePicker';
 import { colors } from '@/lib/theme';
-import { selectIsAuthenticated, useSession } from '@/session/SessionProvider';
 
 const titles = [
   '계정부터 만들까요?',
@@ -26,10 +25,8 @@ const titles = [
 ];
 
 export default function SignupScreen() {
-  const isAuthenticated = useSession(selectIsAuthenticated);
   const signup = useSignupForm();
   const isFocused = useIsFocused();
-  if (isAuthenticated) return <Redirect href="/profile" />;
 
   const { form, update, errors, step, total, isSubmitting } = signup;
   const { activity } = form;

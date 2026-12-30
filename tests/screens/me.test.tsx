@@ -1,13 +1,15 @@
 import { expect, jest, test } from '@jest/globals';
-import { Redirect, router } from 'expo-router';
+import { router } from 'expo-router';
 import { act } from 'react-test-renderer';
-import { Alert, TextInput } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
-import LoginScreen from '@/app/login';
-import ProfileScreen from '@/app/profile';
+import { TextInput } from 'react-native';
+import ProfileScreen from '@/app/(tabs)/profile';
 import type { QueryClient } from '@tanstack/react-query';
 import { guardianKeys } from '@/api/guardians';
-import { createTestQueryClient, TestSessionProvider } from '../TestProviders';
+import {
+  createTestQueryClient,
+  isSignedIn,
+  TestSessionProvider,
+} from '../TestProviders';
 import { Spinner, SpinnerProvider } from '@/components/Spinner';
 import {
   loginForm,
@@ -22,7 +24,7 @@ import {
 } from './helpers';
 
 jest.mock('expo-router', () => ({
-  Redirect: jest.fn(() => null),
+  useIsFocused: () => true,
   router: {
     push: jest.fn(),
     back: jest.fn(),
@@ -72,7 +74,7 @@ test('중복 제출 없이 로그인하면 내 정보가 로그인 응답 값으
   expect(screen.root.findByType(Spinner).props.label).toBe('로그인 중이에요');
 
   await act(async () => resolve(new Response(JSON.stringify(loginResponse))));
-  expect(screen.root.findByType(Redirect).props.href).toBe('/profile');
+  expect(isSignedIn()).toBe(true);
 
   // 로그인 응답의 보호자 정보가 캐시에 있어 내 정보를 다시 조회하지 않는다.
   act(() => {
@@ -156,7 +158,7 @@ test('캐시가 없으면 빈 면을 보이고, 조회 실패 뒤 다시 시도�
 
   act(() => screen.unmount());
   mount(<ProfileScreen />);
-  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+  expect(isSignedIn()).toBe(false);
 });
 
 test('오래된 캐시를 다시 조회하다 실패하면 정보를 남기고 다시 시도를 보여 준다', async () => {
@@ -174,68 +176,6 @@ test('오래된 캐시를 다시 조회하다 실패하면 정보를 남기고 �
         typeof node.props.onPress === 'function',
     ).length,
   ).toBeGreaterThan(0);
-});
-
-test('내 정보 조회가 세션 거부를 받으면 화면을 떠난 뒤 로그인 화면에서 안내를 한 번 보여 준다', async () => {
-  const fetchMock = mockLoginFetch();
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  jest.mocked(SecureStore.setItemAsync).mockResolvedValue();
-  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(loginResponse)));
-  const client = createTestQueryClient();
-  loginForm(client);
-  await act(async () => press('로그인'));
-
-  const requestId = 'req-01ARZ3NDEKTSV4RRFFQ69G5FAV';
-  fetchMock.mockResolvedValueOnce(
-    new Response(
-      JSON.stringify({
-        type: 'urn:my-petmate:problem:auth-token-invalid',
-        title: 'fixture',
-        detail: 'fixture',
-        instance: '/api/guardians/me',
-        status: 401,
-        code: 'AUTH_TOKEN_INVALID',
-        requestId,
-      }),
-      {
-        status: 401,
-        headers: {
-          'Content-Type': 'application/problem+json',
-          'My-Petmate-Request-Id': requestId,
-        },
-      },
-    ),
-  );
-  await act(async () => {
-    screen.update(
-      <TestSessionProvider client={client}>
-        <SpinnerProvider>
-          <ProfileScreen />
-        </SpinnerProvider>
-      </TestSessionProvider>,
-    );
-    // 오래된 캐시라서 내 정보를 다시 조회한다.
-    void client.invalidateQueries({ queryKey: guardianKeys.all });
-  });
-  await waitFor(() =>
-    expect(screen.root.findByType(Redirect).props.href).toBe('/login'),
-  );
-  expect(alert).not.toHaveBeenCalled();
-
-  await act(async () => {
-    screen.update(
-      <TestSessionProvider>
-        <SpinnerProvider>
-          <LoginScreen />
-        </SpinnerProvider>
-      </TestSessionProvider>,
-    );
-  });
-  expect(alert).toHaveBeenCalledTimes(1);
-  expect(alert).toHaveBeenCalledWith(
-    '로그인 필요',
-    '세션이 종료됐어요. 다시 로그인해 주세요.',
-  );
 });
 
 const slot = (dayOfWeek: string, startTime: string, endTime: string) => ({

@@ -1,10 +1,13 @@
 import { expect, jest, test } from '@jest/globals';
-import { Redirect } from 'expo-router';
 import { act } from 'react-test-renderer';
 import * as SecureStore from 'expo-secure-store';
-import ProfileScreen from '@/app/profile';
+import ProfileScreen from '@/app/(tabs)/profile';
 import { guardianKeys } from '@/api/guardians';
-import { createTestQueryClient, TestSessionProvider } from '../TestProviders';
+import {
+  createTestQueryClient,
+  isSignedIn,
+  TestSessionProvider,
+} from '../TestProviders';
 import { SpinnerProvider } from '@/components/Spinner';
 import {
   loginForm,
@@ -16,7 +19,7 @@ import {
 } from './helpers';
 
 jest.mock('expo-router', () => ({
-  Redirect: jest.fn(() => null),
+  useIsFocused: () => true,
   router: {
     push: jest.fn(),
     back: jest.fn(),
@@ -93,11 +96,11 @@ test.each([true, false])(
       body: JSON.stringify({ refreshToken: 'fixture-refresh' }),
     });
     expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
-    expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+    expect(isSignedIn()).toBe(false);
     await act(async () =>
       resolveProfile(new Response(JSON.stringify(loginResponse.guardian))),
     );
-    expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+    expect(isSignedIn()).toBe(false);
   },
 );
 
@@ -125,7 +128,7 @@ test('로그아웃 서버 응답을 기다리지 않고 기기 토큰을 지우�
     'http://localhost:8080/api/auth/logout',
   );
   expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
-  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+  expect(isSignedIn()).toBe(false);
 });
 
 test('기기 토큰 삭제에 실패하면 내 정보에 머물고, 다시 시도해 삭제되면 로그인 화면으로 간다', async () => {
@@ -155,7 +158,7 @@ test('기기 토큰 삭제에 실패하면 내 정보에 머물고, 다시 시�
   await confirmLogout();
 
   expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
-  expect(screen.root.findAllByType(Redirect)).toHaveLength(0);
+  expect(isSignedIn()).toBe(true);
   expect(text()).toContain('보리네');
   expect(text()).toContain('로그아웃하지 못했어요. 다시 시도해 주세요.');
   expect(text()).not.toMatch(/fixture-(access|refresh)|keychain unavailable/);
@@ -169,7 +172,7 @@ test('기기 토큰 삭제에 실패하면 내 정보에 머물고, 다시 시�
     ),
   ).toHaveLength(2);
   expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(2);
-  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+  expect(isSignedIn()).toBe(false);
 });
 
 test('로그아웃을 묻고 취소하면 요청을 보내지 않는다', async () => {
@@ -230,5 +233,5 @@ test('로그아웃 진행 중 다시 누르면 요청을 한 번만 보낸다', 
     ),
   ).toHaveLength(1);
   expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
-  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+  expect(isSignedIn()).toBe(false);
 });

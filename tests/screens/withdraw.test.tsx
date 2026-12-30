@@ -1,24 +1,14 @@
 import { expect, jest, test } from '@jest/globals';
-import { Redirect } from 'expo-router';
 import { useEffect } from 'react';
 import { act } from 'react-test-renderer';
 import * as SecureStore from 'expo-secure-store';
-import { Alert } from 'react-native';
-import ProfileScreen from '@/app/profile';
-import LoginScreen from '@/app/login';
+import ProfileScreen from '@/app/(tabs)/profile';
 import type { AuthSession } from '@/session/authSession';
-import {
-  selectIsAuthenticated,
-  useAuthSession,
-  useSession,
-} from '@/session/SessionProvider';
-import { TestSessionProvider } from '../TestProviders';
+import { useAuthSession } from '@/session/SessionProvider';
+import { isSignedIn, TestSessionProvider } from '../TestProviders';
 import { SpinnerProvider } from '@/components/Spinner';
 import {
-  flush,
-  input,
   loginForm,
-  mount,
   loginResponse,
   mockLoginFetch,
   press,
@@ -27,7 +17,7 @@ import {
 } from './helpers';
 
 jest.mock('expo-router', () => ({
-  Redirect: jest.fn(() => null),
+  useIsFocused: () => true,
   router: {
     push: jest.fn(),
     back: jest.fn(),
@@ -121,7 +111,7 @@ test('탈퇴 확인에서 취소하면 요청을 보내지 않는다', async () 
   press('취소');
   expect(withdrawCalls(fetchMock)).toHaveLength(0);
   expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
-  expect(screen.root.findAllByType(Redirect)).toHaveLength(0);
+  expect(isSignedIn()).toBe(true);
 });
 
 test('탈퇴에 성공하면 body 없이 한 번 요청하고 기기 토큰을 지운 뒤 로그인으로 간다', async () => {
@@ -134,33 +124,7 @@ test('탈퇴에 성공하면 body 없이 한 번 요청하고 기기 토큰을 �
   expect(calls[0][1]).toMatchObject({ method: 'POST' });
   expect(calls[0][1]?.body).toBeUndefined();
   expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
-  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
-});
-
-function Screens() {
-  const isAuthenticated = useSession(selectIsAuthenticated);
-  return isAuthenticated ? <ProfileScreen /> : <LoginScreen />;
-}
-
-test('탈퇴하면 로그인 화면이 작별 인사를 한 번 보여 준다', async () => {
-  const fetchMock = mockLoginFetch()
-    .mockResolvedValueOnce(new Response(JSON.stringify(loginResponse)))
-    .mockResolvedValueOnce(new Response(null, { status: 204 }));
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  mount(<Screens />);
-  input('이메일', 'mate@example.com');
-  input('비밀번호', 'Pass123!');
-  await act(async () => press('로그인'));
-  await flush();
-
-  await confirmWithdraw();
-
-  expect(withdrawCalls(fetchMock)).toHaveLength(1);
-  expect(alert).toHaveBeenCalledTimes(1);
-  expect(alert.mock.calls[0]).toEqual([
-    '탈퇴 완료',
-    '아쉽지만, 다음에 또 만나요.',
-  ]);
+  expect(isSignedIn()).toBe(false);
 });
 
 test('탈퇴 확인을 연타해도 요청은 한 번만 나간다', async () => {
@@ -196,7 +160,7 @@ test.each([
 
     expect(text()).toContain('탈퇴 결과를 확인하지 못했어요.');
     expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
-    expect(screen.root.findAllByType(Redirect)).toHaveLength(0);
+    expect(isSignedIn()).toBe(true);
     expect(text()).toContain('보리네');
   },
 );
@@ -210,7 +174,7 @@ test('결과 불명확 뒤 다시 시도해 ACCOUNT_WITHDRAWN을 받으면 세�
 
   expect(withdrawCalls(fetchMock)).toHaveLength(2);
   expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
-  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+  expect(isSignedIn()).toBe(false);
 });
 
 test('탈퇴 성공 뒤 기기 삭제에 실패하면 탈퇴 완료와 정리 실패를 알리고, 다시 시도로 끝낸다', async () => {
@@ -226,13 +190,13 @@ test('탈퇴 성공 뒤 기기 삭제에 실패하면 탈퇴 완료와 정리 �
   // 이미 탈퇴했으므로 취소할 수 없다.
   expect(text()).not.toContain('취소');
   expect(text()).not.toMatch(/fixture-(access|refresh)|keychain unavailable/);
-  expect(screen.root.findAllByType(Redirect)).toHaveLength(0);
+  expect(isSignedIn()).toBe(true);
 
   await act(async () => press('다시 시도'));
   // 서버 요청은 다시 보내지 않고 기기 삭제만 다시 한다.
   expect(withdrawCalls(fetchMock)).toHaveLength(1);
   expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(2);
-  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+  expect(isSignedIn()).toBe(false);
 });
 
 test('응답을 기다리는 중 세션이 끝나면 늦은 성공 응답은 무시한다', async () => {
@@ -251,7 +215,7 @@ test('응답을 기다리는 중 세션이 끝나면 늦은 성공 응답은 무
     .length;
   await act(async () => resolveWithdraw(new Response(null, { status: 204 })));
 
-  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+  expect(isSignedIn()).toBe(false);
   // 늦은 응답이 알림이나 추가 삭제를 만들지 않는다.
   expect(jest.mocked(SecureStore.deleteItemAsync).mock.calls.length).toBe(
     deletedBefore,

@@ -17,6 +17,10 @@ export function mount(component: React.ReactElement, client?: QueryClient) {
     );
   });
 }
+/** 직접 띄운 화면을 이 파일의 도구로 다루고, 테스트가 끝나면 닫게 한다. */
+export function adopt(renderer: ReactTestRenderer) {
+  screen = renderer;
+}
 export function press(label: string) {
   const button = screen.root.findAll(
     (node) =>

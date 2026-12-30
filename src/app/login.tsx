@@ -1,4 +1,4 @@
-import { Redirect, router } from 'expo-router';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import {
   Alert,
@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/Button';
+import { FieldMessage } from '@/components/FieldMessage';
 import { Spinner } from '@/components/Spinner';
 import { TextField } from '@/components/TextField';
 import { AuthHeading } from '@/features/auth/components/AuthHeading';
@@ -21,8 +22,7 @@ import {
 } from '@/features/auth/credentials';
 import { LOGIN_FALLBACK } from '@/features/auth/login';
 import { useLogin } from '@/features/auth/useLogin';
-import { useSessionNoticeAlert } from '@/features/auth/useSessionNoticeAlert';
-import { selectIsAuthenticated, useSession } from '@/session/SessionProvider';
+import { useLoginNotice } from '@/features/auth/useLoginNotice';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -30,11 +30,8 @@ export default function LoginScreen() {
   const [errors, setErrors] = useState<{ email?: string; password?: string }>(
     {},
   );
-  const isAuthenticated = useSession(selectIsAuthenticated);
   const { submit: login, isPending: isSubmitting } = useLogin();
-  useSessionNoticeAlert();
-
-  if (isAuthenticated) return <Redirect href="/profile" />;
+  const { accountError, clear } = useLoginNotice();
 
   function submit() {
     const next = {
@@ -43,6 +40,7 @@ export default function LoginScreen() {
     };
     setErrors(next);
     if (next.email || next.password) return;
+    clear();
     login(
       { email: normalizeEmail(email), password },
       {
@@ -78,6 +76,7 @@ export default function LoginScreen() {
             title="어서오세요!"
             description="이메일과 비밀번호를 입력해 주세요."
           />
+          <FieldMessage error={accountError} />
 
           <TextField
             label="이메일"

@@ -1,5 +1,5 @@
 import { expect, jest, test } from '@jest/globals';
-import { Redirect, router } from 'expo-router';
+import { router } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { act } from 'react-test-renderer';
 import { TextInput } from 'react-native';
@@ -17,11 +17,11 @@ import {
   text,
   waitFor,
 } from './helpers';
+import { isSignedIn } from '../TestProviders';
 import { tap } from '../components/touch';
 
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
-  Redirect: jest.fn(() => null),
   router: {
     push: jest.fn(),
     back: jest.fn(),
@@ -420,9 +420,7 @@ test.each([
     'fixture-refresh',
     expect.anything(),
   );
-  expect(jest.mocked(Redirect).mock.calls.at(-1)![0]).toEqual({
-    href: '/profile',
-  });
+  expect(isSignedIn()).toBe(true);
 });
 
 test('가입 중에 다시 눌러도 요청은 한 번이다', async () => {
@@ -529,7 +527,7 @@ test('토큰을 저장하지 못하면 계정 생성을 알리고 로그인으�
     }),
   );
   expect(text()).toContain('가입했어요. 로그인해 주세요.');
-  expect(jest.mocked(Redirect)).not.toHaveBeenCalled();
+  expect(isSignedIn()).toBe(false);
   expect(router.back).toHaveBeenCalledTimes(1);
 });
 

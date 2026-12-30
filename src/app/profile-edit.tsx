@@ -1,4 +1,4 @@
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatePanel } from '@/components/StatePanel';
@@ -7,14 +7,11 @@ import { GuardianBones } from '@/features/guardian/components/GuardianBones';
 import { ProfileEditForm } from '@/features/guardian/components/ProfileEditForm';
 import { useGuardianQuery } from '@/features/guardian/useGuardianQuery';
 import { colors, space } from '@/lib/theme';
-import { selectIsAuthenticated, useSession } from '@/session/SessionProvider';
 
 export default function ProfileEditScreen() {
-  const isAuthenticated = useSession(selectIsAuthenticated);
   const { data: guardian, isError, isFetching, refetch } = useGuardianQuery();
   const { find } = useLocalSearchParams<{ find?: string }>();
 
-  if (!isAuthenticated) return <Redirect href="/login" />;
   if (guardian)
     return (
       <ProfileEditForm guardian={guardian} startSearching={find === 'on'} />

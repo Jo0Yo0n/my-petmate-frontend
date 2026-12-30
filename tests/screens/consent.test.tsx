@@ -6,7 +6,6 @@ import { flush, input, mount, press, screen, text } from './helpers';
 import { tap } from '../components/touch';
 
 jest.mock('expo-router', () => ({
-  Redirect: () => null,
   Stack: { Screen: () => null },
   router: {
     push: jest.fn(),

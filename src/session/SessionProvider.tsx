@@ -69,7 +69,7 @@ export function useRestoreActions() {
 
 export const selectIsAuthenticated = (s: SessionState) => s.tokens !== null;
 
-/** 복원 실패나 서버 거부로 세션이 끝난 이유. 로그인 화면이 한 번 보여 준다. */
+/** 복원 실패나 서버 거부로 세션이 끝난 이유. 한 번 알리고 clearNotice로 지운다. */
 export const selectSessionNotice = sessionNoticeOf;
 
 export const selectRestoreFailure = (s: SessionState) =>

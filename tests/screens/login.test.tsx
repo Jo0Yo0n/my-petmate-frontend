@@ -1,11 +1,14 @@
 import { expect, jest, test } from '@jest/globals';
-import { Redirect } from 'expo-router';
 import { act } from 'react-test-renderer';
 import * as SecureStore from 'expo-secure-store';
 import { Alert, TextInput } from 'react-native';
 import LoginScreen from '@/app/login';
-import ProfileScreen from '@/app/profile';
-import { createTestQueryClient, TestSessionProvider } from '../TestProviders';
+import ProfileScreen from '@/app/(tabs)/profile';
+import {
+  createTestQueryClient,
+  isSignedIn,
+  TestSessionProvider,
+} from '../TestProviders';
 import { Spinner, SpinnerProvider } from '@/components/Spinner';
 import {
   input,
@@ -20,7 +23,7 @@ import {
 } from './helpers';
 
 jest.mock('expo-router', () => ({
-  Redirect: jest.fn(() => null),
+  useIsFocused: () => true,
   router: {
     push: jest.fn(),
     back: jest.fn(),
@@ -101,7 +104,7 @@ test('로그인 화면을 떠나도 성공 응답을 받으면 로그인을 끝�
   await act(async () => resolve(new Response(JSON.stringify(loginResponse))));
 
   await waitFor(() => expect(text()).toContain('보리네'));
-  expect(screen.root.findAllByType(Redirect)).toHaveLength(0);
+  expect(isSignedIn()).toBe(true);
   expect(alert).not.toHaveBeenCalled();
 });
 
@@ -159,7 +162,7 @@ test.each<[string, () => Promise<Response>, string]>([
       '로그인 실패',
       expect.stringContaining(message),
     );
-    expect(screen.root.findAllByType(Redirect)).toHaveLength(0);
+    expect(isSignedIn()).toBe(false);
     expect(screen.root.findAllByType(Spinner)).toHaveLength(0);
     expect(
       screen.root
@@ -216,11 +219,11 @@ test('로그인 성공 시 refresh token만 저장하고 저장이 끝난 뒤 �
   expect(options).toEqual({
     keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
   });
-  expect(screen.root.findAllByType(Redirect)).toHaveLength(0);
+  expect(isSignedIn()).toBe(false);
   expect(screen.root.findByType(Spinner).props.label).toBe('로그인 중이에요');
 
   await act(async () => save.finish());
-  expect(screen.root.findByType(Redirect).props.href).toBe('/profile');
+  expect(isSignedIn()).toBe(true);
   expect(SecureStore.setItemAsync).toHaveBeenCalledTimes(1);
 });
 
@@ -247,11 +250,11 @@ test('refresh token 저장에 실패하면 보호 화면에 진입하지 않고 
   expect(JSON.stringify(alert.mock.calls)).not.toMatch(
     /fixture-(access|refresh)|Pass123!|keychain unavailable/,
   );
-  expect(screen.root.findAllByType(Redirect)).toHaveLength(0);
+  expect(isSignedIn()).toBe(false);
   expect(screen.root.findAllByType(Spinner)).toHaveLength(0);
 
   mountProfile();
-  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+  expect(isSignedIn()).toBe(false);
 });
 
 test('refresh token 저장 중 로그인 화면을 떠나도 저장이 끝나면 로그인을 끝내고 토큰을 지우지 않는다', async () => {
@@ -272,7 +275,7 @@ test('refresh token 저장 중 로그인 화면을 떠나도 저장이 끝나면
 
   await waitFor(() => expect(text()).toContain('보리네'));
   expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
-  expect(screen.root.findAllByType(Redirect)).toHaveLength(0);
+  expect(isSignedIn()).toBe(true);
   expect(alert).not.toHaveBeenCalled();
 });
 

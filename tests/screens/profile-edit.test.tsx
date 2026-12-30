@@ -1,11 +1,15 @@
 import { expect, jest, test } from '@jest/globals';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { act } from 'react-test-renderer';
 import { TextInput } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import ProfileEditScreen from '@/app/profile-edit';
 import { guardianKeys, type Guardian } from '@/api/guardians';
-import { createTestQueryClient, TestSessionProvider } from '../TestProviders';
+import {
+  createTestQueryClient,
+  isSignedIn,
+  TestSessionProvider,
+} from '../TestProviders';
 import { ToastProvider } from '@/components/Toast';
 import { SpinnerProvider } from '@/components/Spinner';
 import {
@@ -23,7 +27,7 @@ import {
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useLocalSearchParams: jest.fn(() => ({})),
-  Redirect: jest.fn(() => null),
+  useIsFocused: () => true,
   router: {
     push: jest.fn(),
     back: jest.fn(),
@@ -473,6 +477,6 @@ test('저장이 401로 세션을 끝내면 안내를 겹치지 않고 로그인�
   fetchMock.mockResolvedValueOnce(problem(401, 'AUTH_TOKEN_INVALID'));
   await act(async () => press('저장'));
 
-  expect(screen.root.findByType(Redirect).props.href).toBe('/login');
+  expect(isSignedIn()).toBe(false);
   expect(router.back).not.toHaveBeenCalled();
 });

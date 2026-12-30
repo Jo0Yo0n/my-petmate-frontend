@@ -4,41 +4,46 @@ import {
   type SessionState,
 } from './authSession';
 
-// 세션이 끝난 이유를 로그인 화면에 한 번 보여 줄 문구로 바꾼다.
+/**
+ * 세션이 끝난 뒤 사용자에게 알릴 일. 종류마다 알리는 자리가 다르다.
+ * - relogin: 보던 중에 로그인이 풀렸다. 보던 화면 위의 알림 창
+ * - restore-failed: 앱을 열 때 저장된 로그인을 쓸 수 없었다. 로그인 화면의 짧은 알림
+ * - restricted, withdrawn: 로그인할 수 없는 계정이다. 로그인 화면의 오류 문구
+ * - farewell: 사용자가 직접 탈퇴했다. 로그인 화면의 짧은 알림
+ */
+export type SessionNotice =
+  'relogin' | 'restore-failed' | 'restricted' | 'withdrawn' | 'farewell';
 
-export const SESSION_ENDED_NOTICE = '세션이 종료됐어요. 다시 로그인해 주세요.';
-export const STORE_FAILED_NOTICE =
-  '로그인 정보를 기기에 저장하지 못했어요. 다시 로그인해 주세요.';
-export const FAREWELL_NOTICE = '아쉽지만, 다음에 또 만나요.';
-
-// 이 목록에 있는 status·code 조합만 "복원 불가"로 확정한다.
-const accountRejections: [string, string][] = [
-  ['403 ACCOUNT_RESTRICTED', '이용이 제한된 계정이에요.'],
-  ['403 ACCOUNT_WITHDRAWN', '탈퇴한 계정이에요.'],
+const accountRejections: [string, SessionNotice][] = [
+  ['403 ACCOUNT_RESTRICTED', 'restricted'],
+  ['403 ACCOUNT_WITHDRAWN', 'withdrawn'],
 ];
-export const refreshRejections = new Map([
-  ['401 AUTH_REFRESH_INVALID', SESSION_ENDED_NOTICE],
+
+// 복원 중에는 이 목록에 있는 status·code 조합만 "복원 불가"로 확정한다.
+export const refreshRejections = new Map<string, SessionNotice>([
+  ['401 AUTH_REFRESH_INVALID', 'restore-failed'],
   ...accountRejections,
 ]);
-export const meRejections = new Map([
-  ['401 AUTH_TOKEN_INVALID', SESSION_ENDED_NOTICE],
+export const meRejections = new Map<string, SessionNotice>([
+  ['401 AUTH_TOKEN_INVALID', 'restore-failed'],
   ...accountRejections,
 ]);
-// 보호 요청이 세션을 끝낸 이유의 안내. 갱신 거부(AUTH_REFRESH_INVALID)와 새 refresh 저장 실패도 여기에 온다.
-const protectedRejections = new Map([
-  ...meRejections,
-  ['401 AUTH_REFRESH_INVALID', SESSION_ENDED_NOTICE],
-  [REFRESH_STORE_FAILED, STORE_FAILED_NOTICE],
-  [WITHDRAWN_BY_USER, FAREWELL_NOTICE],
+// 보호 요청이 세션을 끝낸 이유. 갱신 거부와 새 refresh 저장 실패도 여기에 온다.
+const endings = new Map<string, SessionNotice>([
+  ['401 AUTH_TOKEN_INVALID', 'relogin'],
+  ['401 AUTH_REFRESH_INVALID', 'relogin'],
+  [REFRESH_STORE_FAILED, 'relogin'],
+  [WITHDRAWN_BY_USER, 'farewell'],
+  ...accountRejections,
 ]);
 
-/** 복원 실패나 서버 거부로 세션이 끝난 이유. 없으면 undefined다. */
+/** 아직 알리지 않은 일. 직접 로그아웃했거나 알릴 것이 없으면 undefined다. */
 export function sessionNoticeOf({
   restore,
   endedBy,
-}: Pick<SessionState, 'restore' | 'endedBy'>) {
+}: Pick<SessionState, 'restore' | 'endedBy'>): SessionNotice | undefined {
   return (
-    (restore.status === 'done' ? restore.message : undefined) ??
-    (endedBy ? protectedRejections.get(endedBy) : undefined)
+    (restore.status === 'done' ? restore.notice : undefined) ??
+    (endedBy ? endings.get(endedBy) : undefined)
   );
 }
