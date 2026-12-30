@@ -6,7 +6,6 @@ import ProfileScreen from '@/app/(tabs)/profile';
 import type { AuthSession } from '@/session/authSession';
 import { useAuthSession } from '@/session/SessionProvider';
 import { isSignedIn, TestSessionProvider } from '../TestProviders';
-import { SpinnerProvider } from '@/components/Spinner';
 import {
   loginForm,
   loginResponse,
@@ -88,10 +87,8 @@ async function openProfile() {
   await act(async () => {
     screen.update(
       <TestSessionProvider>
-        <SpinnerProvider>
-          <Probe />
-          <ProfileScreen />
-        </SpinnerProvider>
+        <Probe />
+        <ProfileScreen />
       </TestSessionProvider>,
     );
   });

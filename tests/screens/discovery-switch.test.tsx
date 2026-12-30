@@ -4,7 +4,6 @@ import { act } from 'react-test-renderer';
 import ProfileScreen from '@/app/(tabs)/profile';
 import { ToastProvider } from '@/components/Toast';
 import { TestSessionProvider } from '../TestProviders';
-import { SpinnerProvider } from '@/components/Spinner';
 import {
   flush,
   loginForm,
@@ -54,11 +53,9 @@ async function openProfile(patch: object = {}) {
   act(() =>
     screen.update(
       <TestSessionProvider>
-        <SpinnerProvider>
-          <ToastProvider>
-            <ProfileScreen />
-          </ToastProvider>
-        </SpinnerProvider>
+        <ToastProvider>
+          <ProfileScreen />
+        </ToastProvider>
       </TestSessionProvider>,
     ),
   );

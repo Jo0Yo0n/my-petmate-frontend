@@ -236,7 +236,7 @@ test('비밀번호 확인 칸의 키보드 완료는 다음과 같다', () => {
 
 test('로그인에서 가입으로 이동하고 돌아오며 직접 진입에서도 로그인으로 이동한다', () => {
   mount(<LoginScreen />);
-  press('회원가입 →');
+  press('회원가입');
   expect(router.push).toHaveBeenCalledWith('/signup');
   act(() => screen.unmount());
   signup();

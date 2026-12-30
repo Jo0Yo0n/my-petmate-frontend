@@ -8,9 +8,7 @@ import {
   type SessionState,
 } from './authSession';
 import { sessionNoticeOf } from './notices';
-import { failureOf, useRestore } from './useRestore';
-
-export type { RestoreFailure } from './useRestore';
+import { useRestore } from './useRestore';
 
 type RestoreActions = ReturnType<typeof useRestore>;
 
@@ -71,8 +69,3 @@ export const selectIsAuthenticated = (s: SessionState) => s.tokens !== null;
 
 /** 복원 실패나 서버 거부로 세션이 끝난 이유. 한 번 알리고 clearNotice로 지운다. */
 export const selectSessionNotice = sessionNoticeOf;
-
-export const selectRestoreFailure = (s: SessionState) =>
-  s.restore.status === 'retryNeeded'
-    ? failureOf[s.restore.resumeAt.step]
-    : undefined;

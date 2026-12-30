@@ -15,7 +15,6 @@ import {
   selectSessionNotice,
   useSession,
 } from '@/session/SessionProvider';
-import { SpinnerProvider } from '@/components/Spinner';
 import { ToastProvider } from '@/components/Toast';
 
 function AppStack() {
@@ -53,15 +52,13 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.root}>
       <QueryClientProvider client={queryClient}>
         <SessionProvider>
-          <SpinnerProvider>
-            <ToastProvider>
-              <StatusBar style="dark" />
-              <RestoreGate>
-                <AppStack />
-                <SessionEndedDialog />
-              </RestoreGate>
-            </ToastProvider>
-          </SpinnerProvider>
+          <ToastProvider>
+            <StatusBar style="dark" />
+            <RestoreGate>
+              <AppStack />
+              <SessionEndedDialog />
+            </RestoreGate>
+          </ToastProvider>
         </SessionProvider>
       </QueryClientProvider>
     </GestureHandlerRootView>

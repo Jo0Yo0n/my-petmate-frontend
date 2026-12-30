@@ -11,7 +11,6 @@ import {
   TestSessionProvider,
 } from '../TestProviders';
 import { ToastProvider } from '@/components/Toast';
-import { SpinnerProvider } from '@/components/Spinner';
 import {
   flush,
   input,
@@ -95,11 +94,9 @@ function show(key = 'edit') {
   act(() => {
     screen.update(
       <TestSessionProvider>
-        <SpinnerProvider>
-          <ToastProvider>
-            <ProfileEditScreen key={key} />
-          </ToastProvider>
-        </SpinnerProvider>
+        <ToastProvider>
+          <ProfileEditScreen key={key} />
+        </ToastProvider>
       </TestSessionProvider>,
     );
   });
@@ -356,11 +353,7 @@ test('계약과 다른 2xx 응답은 저장 실패로 안내한다', async () =>
 /** 수정 화면만 없앤다. 내 정보로 돌아가거나 스와이프로 나가는 것과 같다. */
 function leaveScreen() {
   act(() => {
-    screen.update(
-      <TestSessionProvider>
-        <SpinnerProvider>{null}</SpinnerProvider>
-      </TestSessionProvider>,
-    );
+    screen.update(<TestSessionProvider>{null}</TestSessionProvider>);
   });
 }
 

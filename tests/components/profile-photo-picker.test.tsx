@@ -3,8 +3,7 @@ import { act } from 'react-test-renderer';
 import { ActionSheetIOS, Alert, Image, Modal } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { ProfilePhotoPicker } from '@/features/guardian/components/ProfilePhotoPicker';
-import { Spinner } from '@/components/Spinner';
-import { mount, press, screen, text } from '../screens/helpers';
+import { isBusy, mount, press, screen, text } from '../screens/helpers';
 
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(() => new Promise(() => {})),
@@ -102,13 +101,10 @@ test.each(['success', 'cancel', 'failure'] as const)(
     press('보호자 사진 변경');
     await choosePhotoOption(1);
     expect(spinners().length).toBeGreaterThan(0);
-    expect(spinners()[0].props.accessibilityLabel).toBe(
-      '사진을 불러오고 있어요',
-    );
+    expect(spinners()[0].props.accessibilityLabel).toBe('사진을 불러오는 중');
     expect(spinners()[0].props.accessibilityState.busy).toBe(true);
     // The loading layer must not present a native modal alongside the picker.
     expect(screen.root.findAllByType(Modal)).toHaveLength(nativeModalCount);
-    expect(spinners()[0].props.accessibilityViewIsModal).toBe(true);
     const photoButton = () =>
       screen.root.findAllByProps({ accessibilityLabel: '보호자 사진 변경' })[0];
     expect(photoButton().props.disabled).toBe(true);
@@ -124,7 +120,7 @@ test.each(['success', 'cancel', 'failure'] as const)(
         });
     });
     expect(spinners()).toHaveLength(0);
-    expect(screen.root.findAllByType(Spinner)).toHaveLength(0);
+    expect(isBusy('사진을 불러오는 중')).toBe(false);
     expect(photoButton().props.disabled).toBe(false);
     expect(text()).toContain('프로필 사진 (선택)');
   },

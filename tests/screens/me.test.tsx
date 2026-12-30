@@ -10,11 +10,11 @@ import {
   isSignedIn,
   TestSessionProvider,
 } from '../TestProviders';
-import { Spinner, SpinnerProvider } from '@/components/Spinner';
 import {
   loginForm,
   loginResponse,
   flush,
+  isBusy,
   mockLoginFetch,
   mount,
   press,
@@ -70,8 +70,7 @@ test('중복 제출 없이 로그인하면 내 정보가 로그인 응답 값으
     password.props.onSubmitEditing();
   });
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(button().props.disabled).toBe(true);
-  expect(screen.root.findByType(Spinner).props.label).toBe('로그인 중이에요');
+  expect(isBusy('로그인하는 중')).toBe(true);
 
   await act(async () => resolve(new Response(JSON.stringify(loginResponse))));
   expect(isSignedIn()).toBe(true);
@@ -80,14 +79,12 @@ test('중복 제출 없이 로그인하면 내 정보가 로그인 응답 값으
   act(() => {
     screen.update(
       <TestSessionProvider>
-        <SpinnerProvider>
-          <ProfileScreen />
-        </SpinnerProvider>
+        <ProfileScreen />
       </TestSessionProvider>,
     );
   });
   expect(text()).toContain('보리네');
-  expect(screen.root.findAllByType(Spinner)).toHaveLength(0);
+  expect(isBusy('로그인하는 중')).toBe(false);
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
@@ -109,9 +106,7 @@ async function openProfile(prepare: (client: QueryClient) => void) {
   act(() => {
     screen.update(
       <TestSessionProvider client={client}>
-        <SpinnerProvider>
-          <ProfileScreen />
-        </SpinnerProvider>
+        <ProfileScreen />
       </TestSessionProvider>,
     );
   });

@@ -8,7 +8,6 @@ import {
   isSignedIn,
   TestSessionProvider,
 } from '../TestProviders';
-import { SpinnerProvider } from '@/components/Spinner';
 import {
   loginForm,
   loginResponse,
@@ -75,9 +74,7 @@ test.each([true, false])(
     act(() => {
       screen.update(
         <TestSessionProvider>
-          <SpinnerProvider>
-            <ProfileScreen />
-          </SpinnerProvider>
+          <ProfileScreen />
         </TestSessionProvider>,
       );
       // 로그인 응답이 넣은 값을 오래된 것으로 표시해 내 정보를 다시 조회하게 한다.
@@ -115,9 +112,7 @@ test('로그아웃 서버 응답을 기다리지 않고 기기 토큰을 지우�
   await act(async () => {
     screen.update(
       <TestSessionProvider>
-        <SpinnerProvider>
-          <ProfileScreen />
-        </SpinnerProvider>
+        <ProfileScreen />
       </TestSessionProvider>,
     );
   });
@@ -140,9 +135,7 @@ test('기기 토큰 삭제에 실패하면 내 정보에 머물고, 다시 시�
   await act(async () => {
     screen.update(
       <TestSessionProvider>
-        <SpinnerProvider>
-          <ProfileScreen />
-        </SpinnerProvider>
+        <ProfileScreen />
       </TestSessionProvider>,
     );
   });
@@ -184,9 +177,7 @@ test('로그아웃을 묻고 취소하면 요청을 보내지 않는다', async 
   act(() => {
     screen.update(
       <TestSessionProvider>
-        <SpinnerProvider>
-          <ProfileScreen />
-        </SpinnerProvider>
+        <ProfileScreen />
       </TestSessionProvider>,
     );
   });
@@ -206,9 +197,7 @@ test('로그아웃 진행 중 다시 누르면 요청을 한 번만 보낸다', 
   await act(async () => {
     screen.update(
       <TestSessionProvider>
-        <SpinnerProvider>
-          <ProfileScreen />
-        </SpinnerProvider>
+        <ProfileScreen />
       </TestSessionProvider>,
     );
   });

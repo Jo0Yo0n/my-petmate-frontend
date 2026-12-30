@@ -7,7 +7,6 @@ import LoginScreen from '@/app/login';
 import { RestoreGate } from '@/features/auth/components/RestoreGate';
 import { useGuardianQuery } from '@/features/guardian/useGuardianQuery';
 import { TestSessionProvider } from '../TestProviders';
-import { SpinnerProvider } from '@/components/Spinner';
 import { ToastProvider } from '@/components/Toast';
 
 jest.mock('expo-router', () => ({
@@ -90,11 +89,9 @@ let screen: ReactTestRenderer;
 function tree(child: ReactElement, strict: boolean) {
   const app = (
     <TestSessionProvider>
-      <SpinnerProvider>
-        <ToastProvider>
-          <RestoreGate>{child}</RestoreGate>
-        </ToastProvider>
-      </SpinnerProvider>
+      <ToastProvider>
+        <RestoreGate>{child}</RestoreGate>
+      </ToastProvider>
     </TestSessionProvider>
   );
   return strict ? <StrictMode>{app}</StrictMode> : app;
@@ -126,8 +123,14 @@ const restoreSpinner = () =>
     (node) =>
       typeof node.type === 'string' &&
       node.props.accessibilityRole === 'progressbar' &&
-      node.props.accessibilityLabel === '로그인 상태를 확인하는 중이에요',
+      node.props.accessibilityLabel === '시작하는 중',
   );
+
+// 화면 읽기가 읽어 준 말. 짧은 알림은 띄울 때마다 한 번씩 읽는다.
+const announced = () =>
+  jest
+    .mocked(AccessibilityInfo.announceForAccessibility)
+    .mock.calls.map(([message]) => message);
 
 beforeEach(() => {
   process.env.EXPO_PUBLIC_API_BASE_URL = 'http://localhost';
@@ -164,17 +167,16 @@ test('복원이 끝나면 스피너가 사라지고 자식 화면이 보인다',
   expect(text()).toContain('자식 화면 보리네');
 });
 
-test.each([
+test.each<[string, () => void, (() => Promise<Response>)[]]>([
   [
     '저장 값 읽기 실패',
     () =>
       jest
         .mocked(SecureStore.getItemAsync)
         .mockRejectedValue(new Error('keychain unavailable')),
-    [] as (() => Promise<Response>)[],
-    '기기에 저장된 로그인 정보를 확인하지 못했어요.',
+    [],
   ],
-  ['refresh 통신 실패', () => {}, [offline], '서버와 통신하지 못했어요.'],
+  ['refresh 통신 실패', () => {}, [offline]],
   [
     '새 토큰 저장 실패',
     () =>
@@ -182,28 +184,20 @@ test.each([
         .mocked(SecureStore.setItemAsync)
         .mockRejectedValue(new Error('keychain unavailable')),
     [ok(tokens)],
-    '기기에 저장된 로그인 정보를 확인하지 못했어요.',
   ],
-  [
-    '내 정보 조회 실패',
-    () => {},
-    [ok(tokens), offline],
-    '내 정보를 불러오지 못했어요.',
-  ],
+  ['내 정보 조회 실패', () => {}, [ok(tokens), offline]],
 ])(
-  '%s이면 원인 문구와 함께 재시도 화면이 뜬다',
-  async (_, arrange, responses, message) => {
+  '%s이면 다시 시도와 다시 로그인이 있는 화면이 뜬다',
+  async (_, arrange, responses) => {
     arrange();
     mockFetch(...responses);
     await startApp();
 
-    expect(text()).toContain(message);
+    expect(text()).toContain('시작하지 못했어요');
+    expect(announced()).toEqual(['시작하지 못했어요']);
     expect(text()).not.toContain('자식 화면');
-    expect(
-      screen.root.findAll((node) => node.props.accessibilityRole === 'alert'),
-    ).not.toHaveLength(0);
     button('다시 시도');
-    button('로그인 화면으로');
+    button('다시 로그인');
   },
 );
 
@@ -230,7 +224,7 @@ test('저장 값 읽기 실패 후 다시 시도하면 저장 값을 다시 읽�
     .mockRejectedValueOnce(new Error('keychain unavailable'));
   const fetchMock = mockFetch(ok(tokens), ok(guardian));
   await startApp();
-  expect(text()).toContain('기기에 저장된 로그인 정보를 확인하지 못했어요.');
+  expect(text()).toContain('시작하지 못했어요');
   expect(fetchMock).not.toHaveBeenCalled();
 
   await press('다시 시도');
@@ -251,7 +245,7 @@ test('저장 값 읽기 실패 후 다시 시도하면 저장 값을 다시 읽�
 test('refresh 통신 실패 후 다시 시도하면 저장 값을 지우지 않고 refresh부터 다시 해 복원한다', async () => {
   const fetchMock = mockFetch(offline, ok(tokens), ok(guardian));
   await startApp();
-  expect(text()).toContain('서버와 통신하지 못했어요.');
+  expect(text()).toContain('시작하지 못했어요');
   expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
   expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
 
@@ -293,23 +287,17 @@ test('다시 시도를 연타해도 요청은 한 번만 나간다', async () =>
   expect(text()).toContain('자식 화면 보리네');
 });
 
-test('로그인 화면으로를 누르면 자식 화면으로 넘어가고 저장 값은 지우지 않는다', async () => {
+test('다시 로그인을 누르면 자식 화면으로 넘어가고 저장 값은 지우지 않는다', async () => {
   const fetchMock = mockFetch(offline);
   await startApp();
 
-  await press('로그인 화면으로');
+  await press('다시 로그인');
 
   expect(text()).toContain('자식 화면');
   expect(text()).not.toContain('보리네');
   expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
-
-// 로그인 화면이 띄운 짧은 알림. 띄울 때마다 한 번씩 읽어 준다.
-const announced = () =>
-  jest
-    .mocked(AccessibilityInfo.announceForAccessibility)
-    .mock.calls.map(([message]) => message);
 
 test.each([false, true])(
   '저장된 로그인이 거부되면 로그인 화면에서 한 번만 짧게 알린다 (StrictMode %s)',

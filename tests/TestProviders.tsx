@@ -1,6 +1,7 @@
 // 테스트마다 새 QueryClient로 세션 Provider를 감싼다. 캐시가 테스트 사이에 섞이지 않는다.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
+import { ToastProvider } from '@/components/Toast';
 import { createQueryClient } from '@/lib/queryClient';
 import type { AuthSession } from '@/session/authSession';
 import {
@@ -40,7 +41,7 @@ export function TestSessionProvider({
     <QueryClientProvider client={client}>
       <SessionProvider>
         <SessionProbe />
-        {children}
+        <ToastProvider>{children}</ToastProvider>
       </SessionProvider>
     </QueryClientProvider>
   );

@@ -30,7 +30,6 @@ import {
   createTestQueryClient,
   TestSessionProvider,
 } from '../TestProviders';
-import { SpinnerProvider } from '@/components/Spinner';
 
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'when-unlocked-this-device-only',
@@ -545,10 +544,8 @@ test('두 요청이 함께 AUTH_TOKEN_INVALID를 받아도 기기 토큰 삭제�
 function profileApp(client: QueryClient, showProfile = true) {
   return (
     <TestSessionProvider client={client}>
-      <SpinnerProvider>
-        <Probe />
-        {showProfile && <ProfileScreen />}
-      </SpinnerProvider>
+      <Probe />
+      {showProfile && <ProfileScreen />}
     </TestSessionProvider>
   );
 }

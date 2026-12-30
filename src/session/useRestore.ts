@@ -15,16 +15,6 @@ import {
   writeRefreshToken,
 } from './tokenStore';
 
-// 재시도 화면에 보여 줄 실패 원인
-export type RestoreFailure = 'storage' | 'server' | 'guardian';
-
-export const failureOf: Record<RestoreStep['step'], RestoreFailure> = {
-  read: 'storage',
-  refresh: 'server',
-  save: 'storage',
-  me: 'guardian',
-};
-
 async function discardRefreshToken(): Promise<boolean> {
   try {
     await deleteRefreshToken();
