@@ -28,6 +28,7 @@ jest.mock('expo-router', () => ({
     replace: jest.fn(),
     canGoBack: jest.fn(() => true),
   },
+  useIsFocused: () => true,
 }));
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: require('react-native').View,
@@ -64,11 +65,18 @@ function fillAccount() {
   input('비밀번호 확인', 'Pass123!');
 }
 
+/** 다음을 누르고 동의까지 마친다. */
+function leaveAccount() {
+  press('다음');
+  press('모두 동의할게요');
+  press('동의하고 계속하기');
+}
+
 /** 첫 단계를 채우고 둘째 단계로 간다. */
 function toWalkers() {
   signup();
   fillAccount();
-  press('다음');
+  leaveAccount();
 }
 
 const progress = (step: number, total = 4) =>
@@ -148,6 +156,7 @@ test('뒤로 갔다 와도 입력이 남는다', async () => {
   ).toEqual(['산책 친구', ' MATE@Example.com ', 'Pass123!', 'Pass123!']);
   expect(router.back).not.toHaveBeenCalled();
   press('다음');
+  press('동의하고 계속하기');
   press('다음');
   expect(count('망원동 빼기')).toBeGreaterThan(0);
 });
@@ -222,7 +231,7 @@ test('비밀번호 확인 칸의 키보드 완료는 다음과 같다', () => {
   progress(1);
   input('비밀번호 확인', 'Pass123!');
   finish();
-  progress(2);
+  expect(count('모두 동의할게요')).toBeGreaterThan(0);
 });
 
 test('로그인에서 가입으로 이동하고 돌아오며 직접 진입에서도 로그인으로 이동한다', () => {
@@ -483,6 +492,7 @@ test('400 fieldErrors는 배열 필드 이름도 그 단계의 입력에 연결�
   input('비밀번호', 'Pass123!');
   input('비밀번호 확인', 'Pass123!');
   press('다음');
+  press('동의하고 계속하기');
   press('다음');
   progress(3);
   expect(text()).toContain('없는 지역이에요.');

@@ -1,4 +1,4 @@
-import { Redirect, Stack } from 'expo-router';
+import { Redirect, router, Stack, useIsFocused } from 'expo-router';
 import { KeyboardAvoidingView, Platform, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/Button';
@@ -8,6 +8,7 @@ import { FormField, FormScroll } from '@/components/FormScroll';
 import { StepHeader } from '@/components/StepHeader';
 import { StepPager } from '@/components/StepPager';
 import { AccountFields } from '@/features/auth/components/AccountFields';
+import { ConsentSheet } from '@/features/auth/components/ConsentSheet';
 import { useSignupForm } from '@/features/auth/useSignupForm';
 import { DiscoveryStatusField } from '@/features/guardian/components/DiscoveryStatusField';
 import { GenderField } from '@/features/guardian/components/GenderField';
@@ -27,6 +28,7 @@ const titles = [
 export default function SignupScreen() {
   const isAuthenticated = useSession(selectIsAuthenticated);
   const signup = useSignupForm();
+  const isFocused = useIsFocused();
   if (isAuthenticated) return <Redirect href="/profile" />;
 
   const { form, update, errors, step, total, isSubmitting } = signup;
@@ -82,6 +84,12 @@ export default function SignupScreen() {
           />
         </FixedFooter>
       </KeyboardAvoidingView>
+      {/* 시트는 새 화면 위에 남으므로 약관을 보는 동안에는 내린다. */}
+      <ConsentSheet
+        {...signup.consent}
+        visible={signup.consent.isOpen && isFocused}
+        onRead={(doc) => router.push(`/legal/${doc}`)}
+      />
       <AlertDialog
         visible={signup.isUnclear}
         title="가입 결과를 확인하지 못했어요"

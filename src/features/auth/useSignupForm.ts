@@ -16,6 +16,7 @@ import {
   type SignupForm,
   type SignupStep,
 } from './signupForm';
+import { useConsent } from './useConsent';
 import { useSignup } from './useSignup';
 
 const PASSWORD_AGAIN = '비밀번호를 다시 입력해 주세요.';
@@ -31,6 +32,7 @@ export function useSignupForm() {
   const [errors, setErrors] = useState<SignupErrors>({});
   const [step, setStep] = useState<SignupStep>(1);
   const [attempt, setAttempt] = useState(0);
+  const consent = useConsent(() => setStep(2));
   const [isUnclear, setIsUnclear] = useState(false);
   const { submit: send, isPending } = useSignup();
   const toast = useToast();
@@ -80,6 +82,10 @@ export function useSignupForm() {
     const found = stepErrors(form, step);
     setErrors((current) => ({ ...current, ...found }));
     if (hasErrors(found)) return setAttempt((count) => count + 1);
+    if (step === 1) {
+      Keyboard.dismiss();
+      return consent.open();
+    }
     if (step < total) return setStep((step + 1) as SignupStep);
     const request = toSignupRequest(form);
     if (!request) return;
@@ -116,6 +122,7 @@ export function useSignupForm() {
     next,
     back,
     isSubmitting: isPending,
+    consent,
     isUnclear,
     leaveUnclear: () => {
       setIsUnclear(false);
