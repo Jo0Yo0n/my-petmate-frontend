@@ -2,7 +2,7 @@ import { Redirect, router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ErrorCard } from '@/components/ErrorCard';
-import { PrimaryButton } from '@/components/PrimaryButton';
+import { Button } from '@/components/Button';
 import { Spinner } from '@/components/Spinner';
 import { useLogout } from '@/features/auth/useLogout';
 import { GuardianDetails } from '@/features/guardian/components/GuardianDetails';
@@ -34,7 +34,7 @@ export default function ProfileScreen() {
         )}
         {guardian && <GuardianDetails guardian={guardian} />}
         {guardian && (
-          <PrimaryButton
+          <Button
             label="내 정보 수정"
             onPress={() => router.push('/profile-edit')}
           />

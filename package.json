@@ -33,7 +33,11 @@
     "zustand": "^5.1.1"
   },
   "jest": {
-    "preset": "jest-expo"
+    "preset": "jest-expo",
+    "setupFiles": [
+      "./tests/setup.js"
+    ],
+    "resolver": "react-native-worklets/jest/resolver.js"
   },
   "devDependencies": {
     "@react-native/jest-preset": "^0.86.3",

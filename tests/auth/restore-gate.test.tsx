@@ -140,9 +140,7 @@ afterEach(() => {
 });
 
 test('복원 중에는 복원 스피너만 보이고 자식 화면은 보이지 않는다', async () => {
-  jest
-    .mocked(SecureStore.getItemAsync)
-    .mockReturnValue(new Promise(() => {}));
+  jest.mocked(SecureStore.getItemAsync).mockReturnValue(new Promise(() => {}));
   mockFetch();
   await startApp();
 
@@ -168,12 +166,7 @@ test.each([
     [] as (() => Promise<Response>)[],
     '기기에 저장된 로그인 정보를 확인하지 못했어요.',
   ],
-  [
-    'refresh 통신 실패',
-    () => {},
-    [offline],
-    '서버와 통신하지 못했어요.',
-  ],
+  ['refresh 통신 실패', () => {}, [offline], '서버와 통신하지 못했어요.'],
   [
     '새 토큰 저장 실패',
     () =>

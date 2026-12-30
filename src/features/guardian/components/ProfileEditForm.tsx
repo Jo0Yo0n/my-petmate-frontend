@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Guardian } from '@/api/guardians';
 import { DesignIcon } from '@/components/DesignIcon';
-import { PrimaryButton } from '@/components/PrimaryButton';
+import { Button } from '@/components/Button';
 import { SectionHeader } from '@/components/SectionHeader';
 import { Spinner } from '@/components/Spinner';
 import { TextField } from '@/components/TextField';
@@ -51,7 +51,6 @@ export function ProfileEditForm({ guardian }: { guardian: Guardian }) {
             내 정보 수정
           </Text>
           <TextField
-            variant="signup"
             label="닉네임"
             value={form.nickname}
             onChangeText={(nickname) => update({ nickname })}
@@ -113,11 +112,7 @@ export function ProfileEditForm({ guardian }: { guardian: Guardian }) {
               <Text style={styles.cancelText}>취소</Text>
             </Pressable>
             <View style={styles.save}>
-              <PrimaryButton
-                label="저장"
-                onPress={submit}
-                disabled={isSubmitting}
-              />
+              <Button label="저장" onPress={submit} disabled={isSubmitting} />
             </View>
           </View>
         </ScrollView>

@@ -19,7 +19,6 @@ export function AccountFields({
   return (
     <>
       <TextField
-        variant="signup"
         label="닉네임"
         value={form.nickname}
         onChangeText={(nickname) => update({ nickname })}
@@ -29,7 +28,6 @@ export function AccountFields({
         error={errors.nickname}
       />
       <TextField
-        variant="signup"
         label="이메일"
         value={form.email}
         onChangeText={(email) => update({ email })}
@@ -41,7 +39,6 @@ export function AccountFields({
         error={errors.email}
       />
       <TextField
-        variant="signup"
         label="비밀번호"
         value={form.password}
         onChangeText={(password) => update({ password })}
@@ -61,7 +58,6 @@ export function AccountFields({
         불가
       </Text>
       <TextField
-        variant="signup"
         label="비밀번호 확인"
         value={form.confirmation}
         onChangeText={(confirmation) => update({ confirmation })}

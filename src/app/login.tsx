@@ -8,7 +8,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { PrimaryButton } from '@/components/PrimaryButton';
+import { Button } from '@/components/Button';
 import { Spinner } from '@/components/Spinner';
 import { TextField } from '@/components/TextField';
 import { AuthHeading } from '@/features/auth/components/AuthHeading';
@@ -118,11 +118,7 @@ export default function LoginScreen() {
             onSubmitEditing={submit}
           />
 
-          <PrimaryButton
-            label="로그인"
-            onPress={submit}
-            disabled={isSubmitting}
-          />
+          <Button label="로그인" onPress={submit} disabled={isSubmitting} />
 
           <AuthSwitch
             prompt="처음 오셨나요?"

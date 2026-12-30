@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DesignIcon } from '@/components/DesignIcon';
-import { PrimaryButton } from '@/components/PrimaryButton';
+import { Button } from '@/components/Button';
 import { SectionHeader } from '@/components/SectionHeader';
 import { Spinner } from '@/components/Spinner';
 import { AccountFields } from '@/features/auth/components/AccountFields';
@@ -117,11 +117,7 @@ export default function SignupScreen() {
               />
             </>
           )}
-          <PrimaryButton
-            label="회원가입"
-            onPress={submit}
-            disabled={isSubmitting}
-          />
+          <Button label="회원가입" onPress={submit} disabled={isSubmitting} />
           <AuthSwitch
             prompt="이미 계정이 있나요?"
             label="로그인"

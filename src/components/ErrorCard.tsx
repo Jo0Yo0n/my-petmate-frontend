@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { PrimaryButton } from './PrimaryButton';
+import { Button } from './Button';
 
 /** 불러오기 실패 안내와 다시 시도 버튼 */
 export function ErrorCard({
@@ -14,7 +14,7 @@ export function ErrorCard({
       <Text accessibilityRole="alert" style={styles.message}>
         {message}
       </Text>
-      <PrimaryButton label="다시 시도" onPress={onRetry} />
+      <Button label="다시 시도" onPress={onRetry} />
     </View>
   );
 }

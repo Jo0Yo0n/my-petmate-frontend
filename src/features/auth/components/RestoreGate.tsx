@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { PrimaryButton } from '@/components/PrimaryButton';
+import { Button } from '@/components/Button';
 import { Spinner } from '@/components/Spinner';
 import {
   selectRestoreFailure,
@@ -42,10 +42,7 @@ export function RestoreGate({ children }: { children: ReactNode }) {
             <Text accessibilityRole="alert" style={styles.message}>
               {failureMessages[restoreFailure ?? 'server']}
             </Text>
-            <PrimaryButton
-              label="다시 시도"
-              onPress={() => void retryRestore()}
-            />
+            <Button label="다시 시도" onPress={() => void retryRestore()} />
           </View>
           <Pressable
             accessibilityRole="button"
