@@ -32,10 +32,6 @@ npm run typecheck
 npm test
 ```
 
-## 디자인 미리보기(목업)
+## 디자인
 
-화면 구성과 모의 동작: [HTML/CSS 와이어프레임](docs/design-assets/editable-wireframes/index.html), 
-시각 기준: [UI Foundation](docs/ui-foundation.md)을 참고한다. 
-화면별 디자인 적용 범위: [디자인 목차](docs/design-assets/editable-wireframes/sunshine-board.html),
-로컬 실행 방법: [화면 원본 안내](docs/design-assets/editable-wireframes/README.md)에서 확인한다. 
-시안은 실제 앱 구현과 별도임
+시각 기준: [DESIGN.md](DESIGN.md), 아이콘·이미지 원본: [design-assets](docs/design-assets)

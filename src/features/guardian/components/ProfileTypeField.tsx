@@ -1,27 +1,41 @@
-import { Choices } from '@/components/Choices';
-import type { ProfileType } from '@/domain/guardian/types';
+import { ChoiceGroup } from '@/components/ChoiceGroup';
+import { ChoiceTile } from '@/components/ChoiceTile';
+import type { Gender, ProfileType } from '@/domain/guardian/types';
+import { GuardianArt } from './GuardianArt';
+
+const types: [ProfileType, string][] = [
+  ['individual', '개인'],
+  ['couple', '커플'],
+  ['family', '가족'],
+];
+const ART_WIDTH = 96;
 
 // 가입과 내 정보 수정이 같은 선택지를 쓴다.
 export function ProfileTypeField({
   value,
+  gender,
   onChange,
   error,
 }: {
   value: ProfileType | undefined;
+  /** 개인 그림을 고른 성별에 맞춘다. */
+  gender?: Gender | null;
   onChange: (profileType: ProfileType) => void;
   error?: string;
 }) {
   return (
-    <Choices<ProfileType>
-      label="보호자 유형"
-      options={[
-        ['individual', '개인', 'user', '개인 보호자'],
-        ['couple', '커플', 'users', '커플 보호자'],
-        ['family', '가족', 'house', '가족 보호자'],
-      ]}
-      value={value}
-      onChange={onChange}
-      error={error}
-    />
+    <ChoiceGroup label="보호자 유형" hideLabel row error={error}>
+      {types.map(([type, label]) => (
+        <ChoiceTile
+          key={type}
+          role="radio"
+          label={label}
+          selected={value === type}
+          onPress={() => onChange(type)}
+        >
+          <GuardianArt type={type} gender={gender} width={ART_WIDTH} />
+        </ChoiceTile>
+      ))}
+    </ChoiceGroup>
   );
 }

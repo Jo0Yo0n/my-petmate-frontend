@@ -1,7 +1,8 @@
-import { Choices } from '@/components/Choices';
+import { ChoiceGroup } from '@/components/ChoiceGroup';
+import { ChoiceTile } from '@/components/ChoiceTile';
 import type { DiscoveryStatus } from '@/domain/guardian/types';
 
-// 가입과 내 정보 수정이 같은 선택지를 쓴다.
+/** 가입할 때 산책 친구를 바로 찾을지 묻는다. */
 export function DiscoveryStatusField({
   value,
   onChange,
@@ -12,16 +13,21 @@ export function DiscoveryStatusField({
   error?: string;
 }) {
   return (
-    <Choices<DiscoveryStatus>
-      label="메이트 찾기 상태"
-      layout="discovery"
-      options={[
-        ['searching', '찾는 중', 'sun', '추천과 새로운 관심 보내기'],
-        ['paused', '쉬는 중', 'moon', '기존 관심·대화·약속은 유지'],
-      ]}
-      value={value}
-      onChange={onChange}
-      error={error}
-    />
+    <ChoiceGroup label="산책 친구를 지금 찾을까요?" error={error}>
+      <ChoiceTile
+        role="radio"
+        label="네, 바로 찾을게요"
+        description="이어서 동네와 시간을 골라요"
+        selected={value === 'searching'}
+        onPress={() => onChange('searching')}
+      />
+      <ChoiceTile
+        role="radio"
+        label="나중에 찾을게요"
+        description="지금 가입하고, 내 정보에서 켤 수 있어요"
+        selected={value === 'paused'}
+        onPress={() => onChange('paused')}
+      />
+    </ChoiceGroup>
   );
 }

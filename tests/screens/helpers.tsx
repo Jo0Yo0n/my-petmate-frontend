@@ -5,17 +5,18 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { TextInput } from 'react-native';
 import LoginScreen from '@/app/login';
 import { clearTestQueryClients, TestSessionProvider } from '../TestProviders';
-import { SpinnerProvider } from '@/components/Spinner';
 
 export let screen: ReactTestRenderer;
 export function mount(component: React.ReactElement, client?: QueryClient) {
   act(() => {
     screen = create(
-      <TestSessionProvider client={client}>
-        <SpinnerProvider>{component}</SpinnerProvider>
-      </TestSessionProvider>,
+      <TestSessionProvider client={client}>{component}</TestSessionProvider>,
     );
   });
+}
+/** 직접 띄운 화면을 이 파일의 도구로 다루고, 테스트가 끝나면 닫게 한다. */
+export function adopt(renderer: ReactTestRenderer) {
+  screen = renderer;
 }
 export function press(label: string) {
   const button = screen.root.findAll(
@@ -36,6 +37,14 @@ export function input(label: string, value: string) {
       .props.onChangeText(value),
   );
 }
+/** 진행 중이면 그 버튼이 읽어 주는 말로 바뀌고 눌리지 않는다. */
+export const isBusy = (label: string) =>
+  screen.root.findAll(
+    (node) =>
+      typeof node.type === 'string' &&
+      node.props.accessibilityLabel === label &&
+      node.props.accessibilityState?.busy === true,
+  ).length > 0;
 export function text() {
   return JSON.stringify(screen.toJSON());
 }

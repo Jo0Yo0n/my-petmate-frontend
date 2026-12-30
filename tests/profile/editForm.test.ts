@@ -42,6 +42,12 @@ test('서버 지역 경로는 이름 목록으로 바뀌어 처음 값이 된다
   expect(form.nickname).toBe('새보리');
 });
 
+test('저장된 시간은 겹치는 시간대로 맞춰 처음 값이 된다', () => {
+  expect(formFromGuardian(individual('female')).activity.slots).toEqual([
+    { dayOfWeek: 'sat', startTime: '09:00', endTime: '12:00' },
+  ]);
+});
+
 test('개인 요청은 저장된 성별을 같은 값으로 보낸다', () => {
   const guardian = individual('female');
   const form = { ...formFromGuardian(guardian), chosenGender: 'male' as const };

@@ -28,8 +28,3 @@ export function toFormErrors(fieldErrors: FieldError[]) {
   }
   return errors;
 }
-
-/** 폼이 길어 입력 아래 문구가 안 보일 수 있다. 알림에 쓸 이유 목록이다. */
-export function reasonsOf(fieldErrors: FieldError[]) {
-  return [...new Set(fieldErrors.map(({ reason }) => reason))].join('\n');
-}

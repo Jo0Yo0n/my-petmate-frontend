@@ -1,4 +1,5 @@
 import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { colors } from '@/lib/theme';
 import { DesignIcon, type DesignIconName } from './DesignIcon';
 
 type PhotoAvatarButtonProps = {
@@ -29,7 +30,7 @@ export function PhotoAvatarButton({
         />
       ) : (
         <View style={styles.avatar}>
-          <DesignIcon name={placeholderIcon} size={40} color="#8D6B24" />
+          <DesignIcon name={placeholderIcon} size={40} color={colors.textSub} />
         </View>
       )}
       <Pressable
@@ -52,7 +53,7 @@ const styles = StyleSheet.create({
     width: 96,
     height: 96,
     borderRadius: 48,
-    backgroundColor: '#F7EDD0',
+    backgroundColor: colors.fill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -65,8 +66,8 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: 16,
     borderWidth: 2,
-    borderColor: '#FFFEFB',
-    backgroundColor: '#F2CD70',
+    borderColor: colors.surface,
+    backgroundColor: colors.action,
     alignItems: 'center',
     justifyContent: 'center',
   },

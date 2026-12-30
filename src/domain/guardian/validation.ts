@@ -1,12 +1,15 @@
 // 규칙의 기준은 서버 openapi.yaml이다. 여기 검사는 안내용이고 최종 판단은 서버가 한다.
 import type { Activity, DiscoveryStatus, Gender, ProfileType } from './types';
 
+export const NICKNAME_HELP = '한글, 영문, 숫자로 2~20자';
+
 export function validateNickname(nickname: string) {
   if (!nickname) return '닉네임을 입력해 주세요.';
-  if (nickname.length < 2 || nickname.length > 20)
-    return '닉네임은 2~20자로 입력해 주세요.';
-  if (!/^[a-zA-Z가-힣0-9]+( [a-zA-Z가-힣0-9]+)*$/.test(nickname))
-    return '한글·영문·숫자만 쓸 수 있어요. 공백은 가운데에 한 칸씩만 돼요.';
+  if (nickname.length < 2 || nickname.length > 20) return '2~20자로 써 주세요.';
+  if (!/^[a-zA-Z가-힣0-9 ]+$/.test(nickname))
+    return '한글, 영문, 숫자만 쓸 수 있어요.';
+  if (!/^[^ ]+( [^ ]+)*$/.test(nickname))
+    return '띄어쓰기는 가운데에 한 칸씩만 돼요.';
 }
 
 export type ProfileField =
@@ -35,22 +38,22 @@ export function validateProfile(profile: {
     nickname: validateNickname(profile.nickname),
     profileType: profile.profileType
       ? undefined
-      : '보호자 유형을 선택해 주세요.',
+      : '누구와 산책하는지 골라 주세요.',
     gender:
       profile.profileType === 'individual' && !profile.gender
-        ? '성별을 선택해 주세요.'
+        ? '성별을 골라 주세요.'
         : undefined,
     discoveryStatus: profile.discoveryStatus
       ? undefined
-      : '메이트 찾기 상태를 선택해 주세요.',
+      : '지금 찾을지 골라 주세요.',
     regions:
       paused || profile.activity.regions.length
         ? undefined
-        : '활동 지역을 1곳 이상 선택해 주세요.',
+        : '동네를 한 곳 이상 골라 주세요.',
     slots:
       paused || profile.activity.slots.length
         ? undefined
-        : '활동 가능한 시간을 1개 이상 추가해 주세요.',
+        : '산책 시간을 한 칸 이상 골라 주세요.',
   };
 }
 

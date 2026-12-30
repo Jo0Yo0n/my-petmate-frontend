@@ -15,16 +15,6 @@ import {
   writeRefreshToken,
 } from './tokenStore';
 
-// 재시도 화면에 보여 줄 실패 원인
-export type RestoreFailure = 'storage' | 'server' | 'guardian';
-
-export const failureOf: Record<RestoreStep['step'], RestoreFailure> = {
-  read: 'storage',
-  refresh: 'server',
-  save: 'storage',
-  me: 'guardian',
-};
-
 async function discardRefreshToken(): Promise<boolean> {
   try {
     await deleteRefreshToken();
@@ -74,12 +64,12 @@ export function useRestore(auth: AuthSession) {
               current = { step: 'save', tokens: result.data };
               break;
             }
-            const message = refreshRejections.get(problemKey(result) ?? '');
-            if (message) {
+            const notice = refreshRejections.get(problemKey(result) ?? '');
+            if (notice) {
               // 삭제에 실패해도 복원은 끝낸다. 남은 토큰은 서버가 이미 거부한 값이라
               // 다음 시작 때 다시 거부되고, 그때 다시 삭제한다.
               await discardRefreshToken();
-              setRestore({ status: 'done', message });
+              setRestore({ status: 'done', notice });
               return;
             }
             setRestore({ status: 'retryNeeded', resumeAt: current });
@@ -106,12 +96,12 @@ export function useRestore(auth: AuthSession) {
               return;
             }
             const key = problemKey(result);
-            const message = meRejections.get(key ?? '');
-            if (message) {
+            const notice = meRejections.get(key ?? '');
+            if (notice) {
               // 삭제에 실패해도 복원은 끝낸다. 남은 토큰은 서버가 이미 거부한 값이라
               // 다음 시작 때 다시 거부되고, 그때 다시 삭제한다.
               await discardRefreshToken();
-              setRestore({ status: 'done', message });
+              setRestore({ status: 'done', notice });
               return;
             }
             let resumeAt: RestoreStep = current;

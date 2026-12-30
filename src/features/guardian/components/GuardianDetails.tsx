@@ -1,143 +1,104 @@
 import type { ReactNode } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
-import type { components } from '@/api/openapi';
-import { DesignIcon } from '@/components/DesignIcon';
+import { StyleSheet, Text, View } from 'react-native';
+import type { Guardian } from '@/api/guardians';
+import { InfoLine } from '@/components/InfoLine';
+import { Panel } from '@/components/Panel';
+import { Switch } from '@/components/Switch';
+import { regionName } from '@/domain/guardian/regionName';
+import { colors, size, space, type } from '@/lib/theme';
+import { formFromGuardian } from '../editForm';
+import { useDiscoverySwitch } from '../useDiscoverySwitch';
+import { GuardianArt } from './GuardianArt';
+import { WalkTimeLines } from './WalkTimeLines';
 
 const profileTypes = { individual: '개인', couple: '커플', family: '가족' };
-const days = {
-  mon: '월',
-  tue: '화',
-  wed: '수',
-  thu: '목',
-  fri: '금',
-  sat: '토',
-  sun: '일',
-};
+const ART_WIDTH = 170;
 
-export function GuardianDetails({
-  guardian,
-}: {
-  guardian: components['schemas']['Guardian'];
-}) {
+function kindText({ profileType, gender }: Guardian) {
+  const name = profileTypes[profileType];
+  if (profileType !== 'individual' || !gender) return name;
+  return `${name}, ${gender === 'female' ? '여성' : '남성'}`;
+}
+
+/** 내 정보의 읽기 전용 내용과 찾기 스위치 */
+export function GuardianDetails({ guardian }: { guardian: Guardian }) {
+  const { isOn, toggle } = useDiscoverySwitch(guardian);
+  const { regions } = formFromGuardian(guardian).activity;
   return (
-    <View style={styles.card}>
-      <View style={styles.summary}>
-        {guardian.photoUrl === null ? (
-          <View
-            style={[styles.photo, styles.placeholder]}
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel="기본 프로필 이미지"
-          >
-            <DesignIcon name="user" size={30} color="#8D6B24" />
-          </View>
-        ) : (
-          <Image
-            source={{ uri: guardian.photoUrl }}
-            style={styles.photo}
-            resizeMode="cover"
-            accessible
-            accessibilityLabel="프로필 사진"
+    <>
+      <Panel>
+        <View style={styles.me}>
+          <GuardianArt
+            type={guardian.profileType}
+            gender={guardian.gender}
+            width={ART_WIDTH}
           />
-        )}
-        <View style={styles.identity}>
           <Text style={styles.nickname}>{guardian.nickname}</Text>
-          <Text style={styles.email}>{guardian.email}</Text>
+          <Text style={styles.kind}>{kindText(guardian)}</Text>
         </View>
-      </View>
-      <ProfileFact label="보호자 유형">
-        <Text style={styles.value}>{profileTypes[guardian.profileType]}</Text>
-      </ProfileFact>
-      {guardian.profileType === 'individual' && (
-        <ProfileFact label="성별">
-          <Text style={styles.value}>
-            {guardian.gender === 'female' ? '여성' : '남성'}
-          </Text>
-        </ProfileFact>
-      )}
-      <ProfileFact label="메이트 찾기">
-        <Text style={styles.value}>
-          {guardian.discoveryStatus === 'searching' ? '찾는 중' : '쉬는 중'}
-        </Text>
-      </ProfileFact>
-      <ProfileFact label="주 활동 지역">
-        {guardian.activityRegions.length === 0 && (
-          <Text style={styles.email}>등록한 지역이 없어요</Text>
-        )}
-        {guardian.activityRegions.map((region) => (
-          <Text key={region.id} style={styles.value}>
-            {region.path.map(({ name }) => name).join(' ')}
-          </Text>
-        ))}
-      </ProfileFact>
-      <ProfileFact label="활동 가능 시간">
-        {guardian.availableTimeSlots.length === 0 && (
-          <Text style={styles.email}>등록한 요일과 시간이 없어요</Text>
-        )}
-        {guardian.availableTimeSlots.map(
-          ({ dayOfWeek, startTime, endTime }) => (
-            <Text key={`${dayOfWeek}-${startTime}`} style={styles.value}>
-              {`${days[dayOfWeek]}요일 ${startTime}–${endTime}`}
-            </Text>
-          ),
-        )}
-      </ProfileFact>
-    </View>
+      </Panel>
+      <Panel>
+        <Switch
+          label="산책 친구 찾기"
+          description={
+            isOn ? '서로의 추천에 보여요' : '쉬는 중이라 추천에 보이지 않아요'
+          }
+          on={isOn}
+          onPress={toggle}
+        />
+      </Panel>
+      <Panel rows>
+        <Group title="산책할 수 있는 시간" first>
+          <WalkTimeLines slots={guardian.availableTimeSlots} />
+        </Group>
+        <Group title="자주 걷는 동네">
+          {regions.length ? (
+            regions.map((region) => (
+              <InfoLine
+                key={region.id}
+                icon="map-pin"
+                text={regionName(region, regions)}
+              />
+            ))
+          ) : (
+            <InfoLine icon="map-pin" text="아직 고르지 않았어요" />
+          )}
+        </Group>
+        <Group title="로그인 이메일">
+          <InfoLine icon="user" text={guardian.email} />
+        </Group>
+      </Panel>
+    </>
   );
 }
 
-function ProfileFact({
-  label,
+function Group({
+  title,
+  first = false,
   children,
 }: {
-  label: string;
+  title: string;
+  first?: boolean;
   children: ReactNode;
 }) {
   return (
-    <View style={styles.fact}>
-      <Text style={styles.label}>{label}</Text>
-      <View style={styles.factValues}>{children}</View>
+    <View style={[styles.group, !first && styles.divided]}>
+      <Text style={styles.groupTitle}>{title}</Text>
+      {children}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: '#FFFEFB',
-    borderWidth: 1,
-    borderColor: '#E9E0CD',
-    borderRadius: 24,
-    padding: 20,
-    gap: 8,
+  me: { alignItems: 'center' },
+  nickname: {
+    ...type.title,
+    color: colors.text,
+    textAlign: 'center',
+    marginTop: space.s,
   },
-  summary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 18,
-    paddingBottom: 12,
-  },
-  identity: { flex: 1, gap: 4 },
-  nickname: { color: '#332E24', fontSize: 24, fontWeight: '700' },
-  email: { color: '#6C6457', fontSize: 14 },
-  fact: {
-    flexDirection: 'row',
-    gap: 12,
-    borderTopWidth: 1,
-    borderColor: '#E9E0CD',
-    paddingTop: 12,
-    paddingBottom: 4,
-  },
-  factValues: { flex: 1, gap: 6 },
-  photo: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-  },
-  placeholder: {
-    backgroundColor: '#F7EDD0',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  label: { width: '38%', color: '#6C6457', fontSize: 14, fontWeight: '600' },
-  value: { color: '#332E24', fontSize: 15 },
+  kind: { ...type.body, color: colors.textSub },
+  group: { gap: space.s, paddingVertical: space.m },
+  divided: { borderTopWidth: size.hairline, borderColor: colors.line },
+  groupTitle: { ...type.label, color: colors.textSub },
 });

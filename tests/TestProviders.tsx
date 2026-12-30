@@ -1,8 +1,14 @@
 // 테스트마다 새 QueryClient로 세션 Provider를 감싼다. 캐시가 테스트 사이에 섞이지 않는다.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ToastProvider } from '@/components/Toast';
 import { createQueryClient } from '@/lib/queryClient';
-import { SessionProvider } from '@/session/SessionProvider';
+import type { AuthSession } from '@/session/authSession';
+import {
+  selectIsAuthenticated,
+  SessionProvider,
+  useAuthSession,
+} from '@/session/SessionProvider';
 
 const clients = new Set<QueryClient>();
 
@@ -33,7 +39,22 @@ export function TestSessionProvider({
   const [client] = useState(() => given ?? createTestQueryClient());
   return (
     <QueryClientProvider client={client}>
-      <SessionProvider>{children}</SessionProvider>
+      <SessionProvider>
+        <SessionProbe />
+        <ToastProvider>{children}</ToastProvider>
+      </SessionProvider>
     </QueryClientProvider>
   );
 }
+
+let auth: AuthSession;
+function SessionProbe() {
+  const current = useAuthSession();
+  useEffect(() => {
+    auth = current;
+  }, [current]);
+  return null;
+}
+
+/** 지금 로그인한 상태인지. 어느 화면으로 갈지는 라우터가 이 값으로 정한다. */
+export const isSignedIn = () => selectIsAuthenticated(auth.store.getState());

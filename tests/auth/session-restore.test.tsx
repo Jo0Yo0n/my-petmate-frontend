@@ -7,6 +7,7 @@ import { useGuardianQuery } from '@/features/guardian/useGuardianQuery';
 import { useSession } from '@/session/SessionProvider';
 import { TestSessionProvider } from '../TestProviders';
 
+jest.mock('expo-router', () => ({ useIsFocused: () => true }));
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'when-unlocked-this-device-only',
   setItemAsync: jest.fn(),

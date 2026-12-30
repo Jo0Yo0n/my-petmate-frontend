@@ -16,7 +16,6 @@
     "expo": "~57.0.34",
     "expo-build-properties": "~57.0.24",
     "expo-constants": "~57.0.22",
-    "expo-glass-effect": "~57.0.5",
     "expo-image-picker": "~57.0.22",
     "expo-linking": "~57.0.14",
     "expo-router": "~57.0.32",
@@ -34,10 +33,10 @@
   },
   "jest": {
     "preset": "jest-expo",
-    "testPathIgnorePatterns": [
-      "/node_modules/",
-      "<rootDir>/tests/design-preview.test.cjs"
-    ]
+    "setupFiles": [
+      "./tests/setup.js"
+    ],
+    "resolver": "react-native-worklets/jest/resolver.js"
   },
   "devDependencies": {
     "@react-native/jest-preset": "^0.86.3",

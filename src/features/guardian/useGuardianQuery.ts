@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useIsFocused } from 'expo-router';
 import { guardianKeys, isGuardian, type Guardian } from '@/api/guardians';
 import { RequestError } from '@/api/requestError';
 import { dataOrThrow, type AuthSession } from '@/session/authSession';
@@ -29,9 +30,12 @@ export function useGuardianQuery() {
   const auth = useAuthSession();
   const generation = useSession((s) => s.generation);
   const isAuthenticated = useSession(selectIsAuthenticated);
+  const isFocused = useIsFocused();
   return useQuery({
     queryKey: guardianKeys.me(generation),
     queryFn: ({ signal }) => fetchGuardian(auth, signal),
     enabled: isAuthenticated,
+    // 탭 화면은 닫히지 않고 남는다. 보고 있을 때만 구독해 돌아올 때 오래된 정보를 다시 조회한다.
+    subscribed: isFocused,
   });
 }
